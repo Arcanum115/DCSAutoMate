@@ -222,6 +222,51 @@ local function sendToClient(client, msg)
 	return true
 end
 
+-- BEGIN exportCalls (tests/test_luaProtocol.py loads this block)
+-- Read-only export functions the G: command may call besides LoGet*.
+local exportCallExtras = { LoGeoCoordinatesToLoCoordinates = true, LoLoCoordinatesToGeoCoordinates = true }
+
+-- "LoGetEngineInfo" or "LoGetWindAtPoint(1200.5,3048,-560,false)" -> name, {args}.  Arguments are numbers, true or false.
+-- Returns nil for anything else, so G: can never reach a function that changes the sim (LoSetCommand, ...).
+local function parseExportCall(text)
+	local name, argText = text:match("^(Lo%w+)%((.*)%)$")
+	if not name then
+		name, argText = text:match("^(Lo%w+)$"), ""
+	end
+	if not name or not (name:match("^LoGet") or exportCallExtras[name]) then
+		return nil
+	end
+	local args = {}
+	for rawToken in argText:gmatch("[^,]+") do
+		local token = rawToken:match("^%s*(.-)%s*$")
+		if token == "true" then
+			args[#args + 1] = true
+		elseif token == "false" then
+			args[#args + 1] = false
+		elseif tonumber(token) then
+			args[#args + 1] = tonumber(token)
+		else
+			return nil
+		end
+	end
+	return name, args
+end
+
+-- Calls fn(args...).  Returns ok, result: a single result as it is, several (e.g. LoGetWindAtPoint's four) as an array.
+local function callExport(fn, args)
+	local function collect(ok, ...)
+		local count = select("#", ...)
+		if not ok then
+			return false
+		elseif count <= 1 then
+			return true, (...)
+		end
+		return true, { ... }
+	end
+	return collect(pcall(fn, (unpack or table.unpack)(args))) -- DCS runs Lua 5.1 (unpack); the tests run a newer Lua (table.unpack)
+end
+-- END exportCalls
+
 -- BEGIN simCommandHolds (tests/test_luaProtocol.py loads this block)
 local simCommandHolds = {}
 
@@ -441,14 +486,15 @@ local function processCommand(client, line)
 		return
 	end
 
-	-- G:functionName -- call a LoGet* export function (no arguments) and return its result as JSON.
-	-- Response: G:functionName:json (null if the function failed or returned nothing)
+	-- G:functionName or G:functionName(arg,arg,...) -- call a read-only export function and return its result as JSON.
+	-- Response: G:<the call as sent>:json (null if the function failed or returned nothing; several results come back as an array)
 	if prefix == "G" then
-		local name = line:match("^G:(LoGet%w+)$")
+		local call = line:sub(3)
+		local name, args = parseExportCall(call)
 		local fn = name and _G[name]
 		if type(fn) == "function" then
-			local ok, result = pcall(fn)
-			sendToClient(client, "G:" .. name .. ":" .. (ok and encodeValue(result) or "null"))
+			local ok, result = callExport(fn, args)
+			sendToClient(client, "G:" .. call .. ":" .. (ok and encodeValue(result) or "null"))
 		else
 			sendToClient(client, "ERR:bad G function " .. tostring(name or line))
 		end

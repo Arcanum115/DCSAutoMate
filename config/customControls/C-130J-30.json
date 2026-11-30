@@ -31,6 +31,26 @@
 				"indicationId": 8
 			}
 		},
+		"custom.CNI_ELEMENTS": {
+			"description": "Pilot CNI: every non-empty text element of the page shown, 'ordinal=value;' (the scratchpad is the last one).  Read by the C-130J script to find waypoints on LEGS and WAYPOINT DATA",
+			"customRead": {
+				"parser": "ordinalDump",
+				"indicationId": 8,
+				"first": 1,
+				"last": 90,
+				"maxLength": 4000
+			}
+		},
+		"custom.CNI_ELEMENT_IDS": {
+			"description": "Pilot CNI: as custom.CNI_ELEMENTS, with each element's name ahead of its text, 'ordinal=name|value;'.  The selected and unselected drawings of a toggle option have different names, which is how the C-130J script reads the CARP RELEASE SYS choice",
+			"customRead": {
+				"parser": "ordinalIdDump",
+				"indicationId": 8,
+				"first": 1,
+				"last": 90,
+				"maxLength": 6000
+			}
+		},
 		"custom.CARP_PROBE_A": {
 			"description": "Pilot CNI element dump 'ordinal=value;' for elements 1-24, max 150 chars (was DCS-BIOS CARP_PROBE_A)",
 			"customRead": {

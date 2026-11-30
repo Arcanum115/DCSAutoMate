@@ -663,6 +663,48 @@ local function buildMissionCoordConvertCode(x, y, z)
 	]], tostring(x), tostring(y), tostring(z))
 end
 
+-- missionQnh: begin
+-- The QNH the mission was built with, in mm Hg, from its weather table; or nil and why not.
+-- Export has no way to get this (LoGetBasicAtmospherePressure answers nothing), but the Hook can read the loaded mission.
+local function missionQnhMmHg(getCurrentMission)
+	local ok, current = pcall(getCurrentMission)
+	if not ok or type(current) ~= "table" then
+		return nil, "no mission is loaded"
+	end
+	local weather = type(current.mission) == "table" and current.mission.weather
+	local qnh = type(weather) == "table" and tonumber(weather.qnh)
+	if not qnh or qnh <= 0 then
+		return nil, "the mission weather has no QNH"
+	end
+	return qnh
+end
+-- missionQnh: end
+
+-- DCSAUTOMATE_MISSION_QNH;requestId=..;replyPort=..;  ->  DCSAUTOMATE_MISSION_QNH;requestId=..;ok=true;qnhMmHg=760;  (or ok=false;error=..;)
+local function tryHandleMissionQnhCommand(msg)
+	local prefix = "DCSAUTOMATE_MISSION_QNH;"
+	if string.sub(msg, 1, #prefix) ~= prefix then
+		return false
+	end
+	local args = {}
+	for part in string.gmatch(msg, "[^;]+") do
+		local key, value = string.match(part, "^([^=]+)=(.*)$")
+		if key and value then
+			args[key] = value
+		end
+	end
+	local qnh, problem = missionQnhMmHg(function() return DCS.getCurrentMission() end)
+	local reply = prefix .. "requestId=" .. sanitizeField(args.requestId or "") .. ";"
+	if qnh then
+		reply = reply .. "ok=true;qnhMmHg=" .. tostring(qnh) .. ";"
+	else
+		reply = reply .. "ok=false;error=" .. sanitizeField(problem) .. ";"
+	end
+	log("Mission QNH request: requestId=" .. tostring(args.requestId) .. " -> " .. tostring(qnh or problem))
+	sendUdpReply(tonumber(args.replyPort), reply)
+	return true
+end
+
 local function tryHandleCoordConvertCommand(msg)
 	local prefix = "DCSAUTOMATE_COORD_CONVERT;"
 	if string.sub(msg, 1, #prefix) ~= prefix then
@@ -1576,6 +1618,9 @@ function dcsAutoMateHook.onSimulationFrame()
 			end
 		end
 		if tryHandleCoordConvertCommand(msg) then
+			return
+		end
+		if tryHandleMissionQnhCommand(msg) then
 			return
 		end
 		if tryHandleUiReplyMessage(msg) then

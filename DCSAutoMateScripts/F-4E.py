@@ -188,6 +188,38 @@ def pushCombatSetup(pushSeqCmd, dt):
 	pushSeqCmd(dt, 'EXTERIOR_LIGHTS.PILOT_RIGHT_WALL_FORMATION_LIGHTS_MODE_SWITCH', 2)
 	pushSeqCmd(dt, 'EXTERIOR_LIGHTS.PILOT_RIGHT_WALL_FORMATION_LIGHTS_BRIGHTNESS_KNOB', 1)
 
+# Fork addition: RWR on, LOW ALT mode on, audio volume at minimum.  The last step of the cold starts and the hot start.  A generator: use yield from.
+# The power and LOW ALT buttons are toggles, so each is pressed only if its lamp is off (the RWR keeps its LOW ALT state across a shutdown).
+# cold says what to assume when a lamp can't be read: everything off after a cold start; otherwise the RWR already on and LOW ALT left alone.
+def pushRwrSetup(pushSeqCmd, helper, dt, cold):
+	def press(control):
+		pushSeqCmd(dt, control, 1)
+		pushSeqCmd(dt, control, 0)
+
+	def lit(*lamps):
+		values = [readArg(helper, lamp) for lamp in lamps]
+		if all(value is None for value in values):
+			return None
+		return any(value is not None and value > 0 for value in values)
+
+	yield # Run everything queued so far, then look at the RWR power lamp.
+	powered = lit('PILOT_LIGHT_APR36_POWER', 'PILOT_LIGHT_APR36_PWR')
+	if powered is None:
+		powered = not cold
+	if not powered:
+		press('RWR_INTERFACE.PILOT_RWR_SYSTEM_POWER') # RWR System Power ... ON
+		pushSeqCmd(12, '', '', 'Wait for the RWR self test (its lights flash for 9 seconds).')
+		yield
+
+	lowAlt = lit('PILOT_LIGHT_APR36_AAA_DEF')
+	if lowAlt is None and not cold:
+		pushSeqCmd(0, '', '', "Couldn't read the RWR LOW ALT lamp, so that mode was left as it is.")
+	elif not lowAlt:
+		press('RWR_INTERFACE.PILOT_RWR_AAA_DEFEAT') # LOW ALT mode ... ON
+
+	pushSeqCmd(dt, 'RWR_INTERFACE.PILOT_APR_AUDIO_KNOB', 0) # RWR Audio Volume ... minimum
+
+
 def Test(config, vars, helper, *args, **kwargs):
 	seq = []
 	dt = 0.3
@@ -242,6 +274,9 @@ def Test(config, vars, helper, *args, **kwargs):
 	pushSeqCmd(dt, 'JESTER_WHEEL.CREW_CHIEF_COMMAND_AIR_SOURCE_LOAD_CARTRIDGES', 1)
 	pushSeqCmd(dt, 'JESTER_WHEEL.CREW_CHIEF_COMMAND_AIR_SOURCE_LOAD_CARTRIDGES', 0) # Send 0 to reset the command after triggering it.
 	pushSeqCmd(14, '', '', 'Wait for cartridges to be installed.')
+
+	# Right Generator switch ... ON before firing the cartridge (fork addition; Chuck's Guide cartridge start, step 5).  Starts after a shutdown that left it OFF never lit; not confirmed in-sim that this was why.
+	pushSeqCmd(dt, 'ELECTRICS.PILOT_R_GEN_SWITCH', 2) # 0 = EXTERNAL, 1 = OFF, 2 = GEN
 
 	# Start right engine
 	pushSeqCmd(dt, 'scriptSpeech', "Starting right engine.")
@@ -440,6 +475,9 @@ def ColdStartWithJester(config, vars, helper, *args, **kwargs):
 	pushSeqCmd(dt, 'JESTER_WHEEL.CREW_CHIEF_COMMAND_AIR_SOURCE_LOAD_CARTRIDGES', 0) # Send 0 to reset the command after triggering it.
 	pushSeqCmd(14, '', '', 'Wait for cartridges to be installed.')
 
+	# Right Generator switch ... ON before firing the cartridge (fork addition; Chuck's Guide cartridge start, step 5).  Starts after a shutdown that left it OFF never lit; not confirmed in-sim that this was why.
+	pushSeqCmd(dt, 'ELECTRICS.PILOT_R_GEN_SWITCH', 2) # 0 = EXTERNAL, 1 = OFF, 2 = GEN
+
 	# Start right engine
 	pushSeqCmd(dt, 'scriptSpeech', "Starting right engine.")
 	pushSeqCmd(dt, 'ENGINECONTROLS.ENGINES_StartSwitch', 2) # 0 = LEFT, 1 = OFF, 2 = RIGHT
@@ -577,6 +615,8 @@ def ColdStartWithJester(config, vars, helper, *args, **kwargs):
 	# Jester, radar auto-focus on.
 	#pushSeqCmd(dt, 'F-4E/PLT_JESTER_COMMAND_RADAR_AUTO_FOCUS_ON', 'TOGGLE') # FIXME This doesn't work.
 
+	yield from pushRwrSetup(pushSeqCmd, helper, dt, cold=True)
+
 	pushSeqCmd(dt, 'scriptSpeech', "Manual steps remaining: Lights, Radios.  If carrying drop tanks set External Tanks Feed switch.  Set takeoff trim, 2 units nose down.  Set up Jester as needed.")
 
 	return seq
@@ -644,6 +684,9 @@ def ColdStartNoJester(config, vars, helper, *args, **kwargs):
 		pushSeqCmd(dt, 'scriptSpeech', 'Crew Chief, insert starter cartridges.')
 		pushJesterCmd(dt, 'JESTER_WHEEL.CREW_CHIEF_COMMAND_AIR_SOURCE_LOAD_CARTRIDGES')
 		pushSeqCmd(14, '', '', 'Wait for cartridges to be installed.')
+
+		# Right Generator switch ... ON before firing the cartridge (fork addition; Chuck's Guide cartridge start, step 5).  Starts after a shutdown that left it OFF never lit; not confirmed in-sim that this was why.
+		pushSeqCmd(dt, 'ELECTRICS.PILOT_R_GEN_SWITCH', 2) # 0 = EXTERNAL, 1 = OFF, 2 = GEN
 
 		# Start right engine
 		pushSeqCmd(dt, 'scriptSpeech', "Starting right engine.")
@@ -795,8 +838,9 @@ def ColdStartNoJester(config, vars, helper, *args, **kwargs):
 
 	# Wait for alignment to complete.
 	if vars.get('alignment') == 'bath':
-		# Wait for ALIGN light to be lit for 2 seconds.  This prevents accidentally triggering the codition if you briefly click the light to test it.  However if the light is completely dimmed, it will never be detected.  Takes ~3 mins.
-		pushSeqCmd(dt, 'scriptCockpitState', control='F-4E-45MC/arg.INS_WSO_ALIGN_LIGHT', value=0, condition='>', duration=2)
+		# Wait for the ALIGN light to come on.  If the light is completely dimmed, it will never be detected.  Takes ~2.5 to 3+ mins.
+		# Fork change: duration 0 instead of the original 2 seconds.  Recorded in-sim, the light FLASHES about once a second when BATH is ready (on at 138 s after ALIGN), so it is never lit for 2 seconds in a row and the original wait never ended.
+		pushSeqCmd(dt, 'scriptCockpitState', control='F-4E-45MC/arg.INS_WSO_ALIGN_LIGHT', value=0, condition='>', duration=0)
 		pushSeqCmd(dt, 'INS_AN_ASN_63.INS_WSO_POWER_KNOB', 3) # 0 = OFF, 1 = STBY, 2 = ALIGN, 3 = NAV
 	else:
 		# The HEAT light should come on almost immediately.  Wait for HEAT light to go out, ~5-6 mins.
@@ -869,6 +913,8 @@ def ColdStartNoJester(config, vars, helper, *args, **kwargs):
 	#pushSeqCmd(dt, 'F-4E/PLT_JESTER_COMMAND_RADAR_OPERATION_ACTIVE', 'TOGGLE')
 	# Jester, radar auto-focus on.
 	#pushSeqCmd(dt, 'F-4E/PLT_JESTER_COMMAND_RADAR_AUTO_FOCUS_ON', 'TOGGLE')
+
+	yield from pushRwrSetup(pushSeqCmd, helper, dt, cold=True)
 
 	pushSeqCmd(dt, 'scriptSpeech', "Manual steps remaining: Lights, Radios.  If carrying drop tanks set External Tanks Feed switch.  Set takeoff trim, 2 units nose down.")
 
@@ -1028,6 +1074,8 @@ def HotStart(config, vars, helper, *args, **kwargs):
 	# Master Arm
 	pushSeqCmd(dt, 'WEAPONS.WEAPONS_Master_Arm',  1)
 
+	yield from pushRwrSetup(pushSeqCmd, helper, dt, cold=False)
+
 	pushSeqCmd(dt, 'scriptSpeech', "Manual steps remaining: Lights, Radios.  If carrying drop tanks set External Tanks Feed switch.")
 
 	return seq
@@ -1092,6 +1140,17 @@ def AirStart(config, vars, helper, *args, **kwargs):
 	pushSeqCmd(dt, 'scriptSpeech', "Manual steps remaining: Lights, Radios.  If carrying drop tanks set External Tanks Feed switch.")
 
 	return seq
+
+def readArg(helper, name):
+	"""A cockpit argument (gauge needle, lamp) as a float, or None if DCS didn't give it.  Call in a live script, after a yield."""
+	value = helper.read(f'arg.{name}', default=None)
+	if isinstance(value, dict):
+		value = value.get(f'arg.{name}')
+	try:
+		return float(value)
+	except (TypeError, ValueError):
+		return None
+
 
 def Shutdown(self, vars):
 	# TODO

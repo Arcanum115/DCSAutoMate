@@ -115,9 +115,10 @@ def getScriptData():
 					# RUN IN CRS is the course from this waypoint to the PI.
 					'runInFrom': {'label': 'Run In From', 'type': 'dropdown', 'function': 'getCarpRunInWaypoints'},
 					# CARP INIT 1/5: the drop zone.  Its length and where the PI lies in it are fixed (CARP_DROP_ZONE): the first item is aimed at the PI waypoint whatever they are.
-					'sdDist': {'label': 'SD DIST (NM)', 'type': 'text', 'default': ''},
-					'tpDist': {'label': 'TP DIST (NM)', 'type': 'text', 'default': ''},
-					'dzEsc': {'label': 'DZ ESC (NM)', 'type': 'text', 'default': ''}, # the CNI has 0.5 until one is entered
+					# All three default to 2 NM, which the user found works best for now (2026-11-30).
+					'sdDist': {'label': 'SD DIST (NM)', 'type': 'text', 'default': '2'},
+					'tpDist': {'label': 'TP DIST (NM)', 'type': 'text', 'default': '2'},
+					'dzEsc': {'label': 'DZ ESC (NM)', 'type': 'text', 'default': '2'}, # the CNI has 0.5 until one is entered
 					# CARP INIT 2/5: the load.  The CNI has ballistics for these two chutes, and takes 1 to 3 of them on each item (tried in game: /4 and up answer INVALID ENTRY).
 					'chute': {'label': 'CHUTE', 'options': {'G-12D': 'G-12D', 'G-12E': 'G-12E'}},
 					'chuteCount': {'label': 'CHUTE # (per item)', 'options': {str(count): str(count) for count in range(1, 4)}},
@@ -137,12 +138,11 @@ def getScriptData():
 					'elemWeight': {'label': 'ELEM WT (lb)', 'type': 'text', 'default': ''},
 					'qty': {'label': 'QTY', 'type': 'text', 'default': '1'},
 					# CARP INIT 4/5: the vertical profile.  MIN DROP HT is the CNI's own figure for the chute unless one is typed; a blank DZ ELEV is the PI waypoint's elevation.
-					'dropAlt': {'label': 'DROP ALTITUDE (ft)', 'type': 'text', 'default': ''},
+					# A blank DROP ALTITUDE is the minimum drop altitude: MIN DROP HT above DZ ELEV.
+					'dropAlt': {'label': 'DROP ALTITUDE (min)', 'type': 'text', 'default': ''},
 					'minDropHeight': {'label': 'MIN DROP HT (CNI)', 'type': 'text', 'default': ''},
 					'dzElev': {'label': 'DZ ELEV (PI elev)', 'type': 'text', 'default': ''},
-					# CARP INIT 3/5: the weather.  Blank: the winds over the PI from DCS, the temperatures from the aircraft's SAT, the altimeter from the mission's QNH.
-					'altWind': {'label': 'ALT W/V (DCS)', 'type': 'text', 'default': ''},
-					'sfcWind': {'label': 'SFC W/V (DCS)', 'type': 'text', 'default': ''},
+					# CARP INIT 3/5: the weather.  Blank: the temperatures from the aircraft's SAT, the altimeter from the mission's QNH.  The winds are always entered as none (see CARP_NO_WIND).
 					'altTemp': {'label': 'ALT TEMP C (SAT)', 'type': 'text', 'default': ''},
 					'sfcTemp': {'label': 'SFC TEMP C (SAT)', 'type': 'text', 'default': ''},
 					'altimeter': {'label': 'ALTIMETER (QNH)', 'type': 'text', 'default': ''},
@@ -623,6 +623,24 @@ def AirStart(config, vars, helper, *args, **kwargs):
 
 ###############################################################################
 ###############################################################################
+# Where the switches of the main panels sit in a cold aircraft, as a position index per control, by device.
+# Recorded from a freshly spawned cold C-130J on 2026-12-07 (the whole recording is config/C-130J-cold-cockpit-snapshot.json).  Shutdown puts the cockpit back to these as its last step.
+# Left out on purpose: fire handles, gear, parking brake, ramp and doors, airdrop and chute controls, emergency and jettison switches, trims, test switches, the CNI and display keys,
+# the autopilot panel, the radio and intercom panel, and any control whose recorded value is not a clean position (the Pressurization Mode knob and the oxygen levers).
+C130J_COLD_POSITIONS = {
+	'CMS_MGR': {'arm_toggle_cms': 0, 'cms_profile_mode': 0, 'ircm_toggle': 0, 'man_prog': 2, 'mws_arm': 0, 'rwr_alt': 0, 'rwr_handoff': 0, 'rwr_search': 0, 'rwr_sep': 0, 'rwr_track': 0},
+	'COPILOT_REF_MODE_PANEL': {'ref_select': 2},
+	'ENGINE_APU_CTRL': {'anti_skid': 0, 'apu_alarm': 0, 'atcs': 0, 'atcs_guard': 0, 'battery': 0, 'bleed_apu': 0, 'bleed_eng_1': 1, 'bleed_eng_2': 1, 'bleed_eng_3': 1, 'bleed_eng_4': 1, 'de_ice': 0, 'divider': 1, 'ext_elec': 1, 'fadec_1': 1, 'fadec_2': 1, 'fadec_3': 1, 'fadec_4': 1, 'gen_1': 0, 'gen_2': 0, 'gen_3': 0, 'gen_4': 0, 'guard_1': 0, 'guard_2': 0, 'guard_3': 0, 'guard_4': 0, 'ice_engine': 1, 'ice_nesa_ctr': 1, 'ice_nesa_side': 1, 'ice_pitot_c': 1, 'ice_pitot_cp': 1, 'ice_prop_1': 2, 'ice_prop_2': 2, 'ice_prop_3': 2, 'ice_prop_4': 2, 'ice_wing': 1, 'iso_left': 1, 'iso_right': 1, 'prop_ctrl_1': 1, 'prop_ctrl_2': 1, 'prop_ctrl_3': 1, 'prop_ctrl_4': 1, 'prop_sync': 0, 'wipers': 1},
+	'FUEL_SYSTEM': {'dump_guard_left': 0, 'dump_guard_right': 0, 'dump_left': 0, 'dump_right': 0, 'main_xfeed': 0, 'spr_valve': 1, 'tank_select': 0, 'transfer_aux_1': 1, 'transfer_aux_2': 1, 'transfer_ext_1': 1, 'transfer_ext_2': 1, 'transfer_main_1': 1, 'transfer_main_2': 1, 'transfer_main_3': 1, 'transfer_main_4': 1, 'xfeed_eng1': 0, 'xfeed_eng2': 0, 'xfeed_eng3': 0, 'xfeed_eng4': 0},
+	'HYDRAULICS': {'ale_boost': 0, 'ale_boost_guard': 0, 'ale_util': 0, 'ale_util_guard': 0, 'aux_pump': 0, 'cargo_aux_pump_on': 0, 'elevator_boost': 0, 'elevator_boost_guard': 0, 'elevator_util': 0, 'elevator_util_guard': 0, 'hyd_boost_1': 0, 'hyd_boost_2': 0, 'hyd_util_1': 0, 'hyd_util_2': 0, 'rudder_boost': 0, 'rudder_boost_guard': 0, 'rudder_util': 0, 'rudder_util_guard': 0, 'suction_boost_pump_boost': 0, 'suction_boost_pump_util': 0},
+	'LIGHTING_PANELS': {'ann_dim_brt': 1, 'ext_dim': 0, 'ext_ledge': 0, 'ext_master': 0, 'ext_nav': 1, 'ext_strobe_btm': 1, 'ext_strobe_top': 1, 'landing_left': 0, 'landing_left_position': 1, 'landing_right': 0, 'landing_right_position': 1, 'master_mode': 1, 'taxi_light_wheels': 0, 'taxi_light_wings': 0},
+	'MECH_INTERFACE': {'air_defelector': 0, 'cni_pri_toggle': 0, 'computer_drop': 0, 'lsgi_1': 0, 'lsgi_2': 0, 'lsgi_3': 0, 'lsgi_4': 0},
+	'NAV_RADAR': {'bcn_mode': 0, 'frz': 0, 'gain': 1, 'intensity': 1, 'intensity_mode': 0, 'map_mode': 0, 'master_mode': 0, 'msn_mode': 0, 'ofs': 0, 'pen': 0, 'prcn': 0, 'psel': 0, 'sctr': 0, 'sp_mode': 0, 'ws_mode': 0, 'wx_mode': 0},
+	'PILOT_REF_MODE_PANEL': {'ref_select': 2},
+	'PLANE_ATM': {'cmd_3001': 0, 'cmd_3002': 0, 'cmd_3003': 1, 'cmd_3004': 1, 'cmd_3005': 0, 'cmd_3006': 0, 'cmd_3007': 0, 'cmd_3008': 1, 'cmd_3009': 1, 'cmd_3010': 1, 'cmd_3030': 1, 'cmd_3033': 1},
+}
+
+
 def Shutdown(config, vars, helper, *args, **kwargs):
 	seq = []
 	# Every command here sets a switch straight to a position (no press/release pairs, no pages to wait for), so they can go out almost back to back.
@@ -702,6 +720,11 @@ def Shutdown(config, vars, helper, *args, **kwargs):
 
 	# Battery ... OFF
 	pushSeqCmd(dt, 'ENGINE_APU_CTRL.battery', 0) # BTRY switch ... OFF
+
+	# Last of all, the switches of the main panels back to where a cold aircraft has them (C130J_COLD_POSITIONS), so the next cold start begins from the same cockpit.
+	for device, positions in C130J_COLD_POSITIONS.items():
+		for control, position in positions.items():
+			pushSeqCmd(0.03, f'{device}.{control}', position)
 
 	pushSeqCmd(dt, 'scriptSpeech', 'Shutdown complete.')
 
@@ -951,7 +974,6 @@ def getCniRunInWaypoints(cockpit):
 
 
 SELECT_WAYPOINT = '(select)'
-CURRENT_CARP_PI = '(current CARP PI)'
 
 def isCarpPoint(name):
 	"""True for the points a CARP adds to the flight plan around its PI (*TP turn point, *SD slowdown, *CARP release, *DZESC escape), which are not waypoints to drop on."""
@@ -961,7 +983,7 @@ def isCarpPoint(name):
 # PI choices for CARP Airdrop.  The list starts with a placeholder rather than a waypoint: when the waypoint chosen last time is no longer listed
 # (a CARP in the flight plan changes what LEGS shows), the dropdown falls back to its first entry, and that must not silently become the drop point.
 def getCarpPiWaypoints(cockpit):
-	return [SELECT_WAYPOINT] + [name for name in getCniWaypoints(cockpit) if not isCarpPoint(name)] + [CURRENT_CARP_PI]
+	return [SELECT_WAYPOINT] + [name for name in getCniWaypoints(cockpit) if not isCarpPoint(name)]
 
 def getCarpRunInWaypoints(cockpit):
 	return [NO_WAYPOINT] + [name for name in getCniWaypoints(cockpit) if not isCarpPoint(name)]
@@ -1216,7 +1238,7 @@ def MoabDrop(config, vars, helper, *args, **kwargs):
 # Nothing here is made up.  Every input is one entry of CARP INIT 1/5 to 4/5 as the user manual's CNI-MU chapter describes it, under the name the CNI gives it, and a blank one leaves the CNI as it is.
 # What is filled in automatically is what the manual defines and DCS can supply:
 #   RUN IN CRS          the magnetic course from the Run In From waypoint to the PI waypoint
-#   ALT W/V, SFC W/V    "the wind direction and speed at the drop altitude" and "at the PI": DCS's wind over the PI at those two heights
+#   ALT W/V, SFC W/V    always no wind, with WINDS on CARP PROG set to ENT: DCS does not blow a dropped load about yet, so the release point is the still air one (see CARP_NO_WIND)
 #   ALT TEMP, SFC TEMP  "the air temperature at the drop altitude" and "at the PI": the SAT on PROGRESS 2/4, taken to those heights by the standard 1.98 deg C per 1,000 ft
 #   ALTIMETER SETTING   "the barometer setting at the PI": the mission's QNH
 #   DZ ELEV             the PI waypoint's elevation, which CARP INIT 4/5 shows as PI ELEVATION
@@ -1370,6 +1392,13 @@ def carpAdvisory(elements):
 	return next((value for value in reversed(values[-2:]) if value in CARP_ADVISORIES), None)
 
 
+# Wind does not act on an airdropped load in DCS yet (reported by the user, 2026-11-30), so a release point worked out with the mission's wind sends the load wide by the whole wind drift.
+# CARP Airdrop therefore enters no wind at both heights and makes the CNI use the entered winds, not the ones it senses.
+CARP_NO_WIND = '360/00'
+# Entered before CARP_NO_WIND to find out whether CARP PROG has WINDS at ENT or SEN: swapping this for no wind moves the release point only when the entered winds are in use.
+CARP_PROBE_WIND = '360/30'
+
+# The four wind functions below are not used while the load ignores the wind.  They are kept, with what was found in game, for when it no longer does.
 def windEntry(windVector):
 	"""A CNI wind entry 'DDD/SS' (true direction the wind comes from, knots) from a DCS wind vector.
 
@@ -1467,7 +1496,7 @@ def cautionLightOn(helper):
 CARP_ENTRY_VARS = {
 	'SD DIST': 'sdDist', 'TP DIST': 'tpDist', 'DZ ESC': 'dzEsc',
 	'CAS': 'cas', 'FUS STA': 'fusSta',
-	'ALT W/V': 'altWind', 'SFC W/V': 'sfcWind', 'ALT TEMP': 'altTemp', 'SFC TEMP': 'sfcTemp', 'ALTIMETER SETTING': 'altimeter',
+	'ALT TEMP': 'altTemp', 'SFC TEMP': 'sfcTemp', 'ALTIMETER SETTING': 'altimeter',
 	'DROP ALTITUDE': 'dropAlt', 'MIN DROP HT': 'minDropHeight', 'DZ ELEV': 'dzElev',
 }
 CARP_ENTRY_KEYS = {
@@ -1501,10 +1530,9 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 	if not pi or pi == SELECT_WAYPOINT:
 		pushSeqCmd(dt, 'scriptSpeech', 'No P I waypoint selected. Pick the P I waypoint in the CARP Airdrop script, then start it again.')
 		return seq
-	keepCurrentPi = pi == CURRENT_CARP_PI
 	for waypoint in (pi, runInFrom):
 		if isCarpPoint(waypoint):
-			raise ValueError(f'{waypoint} is a point of the CARP already in the flight plan, not a waypoint of yours.  Pick your own waypoint, or "{CURRENT_CARP_PI}" to keep the PI that CARP has.')
+			raise ValueError(f'{waypoint} is a point of a CARP already in the flight plan, not a waypoint of yours.  Reset the flight plan, select the script again and pick your own waypoints.')
 	if runInFrom == pi:
 		raise ValueError('Run In From and PI Waypoint are the same waypoint, so there is no run in course between them.')
 	chute = chosenVar(vars, 'chute')
@@ -1575,6 +1603,23 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 
 	yield from pilot.clearScratchpadIfNeeded()
 
+	# The flight plan as it is right now, whatever the dropdowns listed when the script was selected.
+	# A CARP already in it is never built on (set by the user, 2026-11-30): its points (*TP, *SD, *CARP, *DZESC) mean the flight plan has to be reset first.
+	walk = LegsWalk()
+	while walk.key:
+		pilot.press(walk.key, f'{walk.key} ... reading the flight plan on ACT LEGS')
+		walk.show((yield from pilot.read()))
+	carpPoints = [name for name in walk.names if isCarpPoint(name)]
+	if carpPoints:
+		pushSeqCmd(0, '', '', f"The flight plan already has CARP points ({', '.join(carpPoints)}).  Nothing was changed.")
+		pushSeqCmd(dt, 'scriptSpeech', 'The flight plan already has CARP points. Reset your waypoints, select the CARP Airdrop script again, then run it again.')
+		return seq
+	gone = [waypoint for waypoint in (pi, runInFrom) if waypoint and waypoint not in walk.names]
+	if gone:
+		pushSeqCmd(0, '', '', f"Not in the flight plan now: {', '.join(gone)}.  It has: {', '.join(walk.names) or 'no waypoints'}.  Nothing was changed.")
+		pushSeqCmd(dt, 'scriptSpeech', 'The waypoints picked are not in the flight plan any more. Select the CARP Airdrop script again to refresh the lists, pick the waypoints, then run it again.')
+		return seq
+
 	# The air temperature first, while no CARP page is open: PROGRESS 2/4 shows the SAT the aircraft measures at the height it is flying.
 	sat = aircraftFeet = None
 	if not (entries['ALT TEMP'] and entries['SFC TEMP']):
@@ -1588,27 +1633,17 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 
 	if runInFrom:
 		fromPosition = yield from pilot.positionOf(runInFrom, 'CARP Airdrop')
-	if keepCurrentPi:
-		# A CARP is already in the flight plan (its PI waypoint may no longer be listed on LEGS as itself): open it from MISSIONS R2 and keep the PI it has.
-		pilot.press('MSN', 'MSN ... MISSIONS')
-		pilot.press('SELECT_8', 'MISSIONS R2 ... CARP INIT>', 0.4)
+	# Read the PI last: its WAYPOINT DATA page is where the CARP gets tied into the route, with the MFP prompt.
+	piPosition = yield from pilot.positionOf(pi, 'CARP Airdrop')
+	pilot.press('SELECT_12', 'WAYPOINT DATA R6 ... MFP>')
+	elements = yield from pilot.read()
+	if carpInitPage(elements) is None:
+		# From a plain waypoint MFP> goes to MISSIONS, where R2 opens CARP INIT with the waypoint as the PI.
+		pilot.press('SELECT_8', 'MISSIONS R2 ... CARP INIT>')
 		elements = yield from pilot.read()
-		current = carpPiShown(elements)
-		if carpInitPage(elements) is None or current is None:
-			raise RuntimeError('There is no CARP with a PI on the pilot CNI to keep.  Pick the PI waypoint instead.')
-		pi, piPosition = current
-	else:
-		# Read the PI last: its WAYPOINT DATA page is where the CARP gets tied into the route, with the MFP prompt.
-		piPosition = yield from pilot.positionOf(pi, 'CARP Airdrop')
-		pilot.press('SELECT_12', 'WAYPOINT DATA R6 ... MFP>')
-		elements = yield from pilot.read()
-		if carpInitPage(elements) is None:
-			# From a plain waypoint MFP> goes to MISSIONS, where R2 opens CARP INIT with the waypoint as the PI.  From a waypoint that already has a CARP it goes straight to CARP INIT.
-			pilot.press('SELECT_8', 'MISSIONS R2 ... CARP INIT>')
-			elements = yield from pilot.read()
-		shown = carpInitPage(elements)
-		if shown is None or shown[1] != 1 or pi not in elements.values():
-			raise RuntimeError(f'Could not open CARP INIT for {pi} from its WAYPOINT DATA page.')
+	shown = carpInitPage(elements)
+	if shown is None or shown[1] != 1 or pi not in elements.values():
+		raise RuntimeError(f'Could not open CARP INIT for {pi} from its WAYPOINT DATA page.')
 	if carpInitPage(elements)[2] != 5:
 		raise RuntimeError('The CARP is set to two stages (CARP INIT has 6 pages).  This script sets up a single stage drop: select STAGE 1 at CARP INIT 2/5 L2, then run it again.')
 	if runInFrom:
@@ -1699,6 +1734,17 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 	if entries['DZ ELEV']:
 		yield from enter('DZ ELEV')
 		elements = yield from showing(4)
+	if not entries['DROP ALTITUDE']:
+		# No DROP ALTITUDE typed: the lowest one the CNI allows, which is the manual's minimum drop altitude, MIN DROP HT above DZ ELEV, taken up to the next 50 ft so rounding can't put it below.
+		minDropHeight, dzElevShown = carpNumberShown(elements, 'MIN DROP HT'), carpNumberShown(elements, 'DZ ELEV')
+		if minDropHeight is not None and dzElevShown is not None:
+			entries['DROP ALTITUDE'] = str(math.ceil((dzElevShown + minDropHeight) / 50) * 50)
+			yield from enter('DROP ALTITUDE')
+			elements = yield from showing(4)
+			pushSeqCmd(0, '', '', f"DROP ALTITUDE {entries['DROP ALTITUDE']} ft: MIN DROP HT {minDropHeight:.0f} ft above DZ ELEV {dzElevShown:.0f} ft")
+			pushSeqCmd(0, 'scriptSpeech', f"Drop altitude {entries['DROP ALTITUDE']} feet.")
+		else:
+			pushSeqCmd(0, '', '', 'CARP INIT 4/5 shows no MIN DROP HT with a DZ ELEV (the chute and the element weight have to be in first), so the DROP ALTITUDE is left as it is.')
 	dropAltitudeFeet = carpDropAltitudeShown(elements)
 
 	# 3/5, the weather, each entry as the manual defines it.
@@ -1709,20 +1755,15 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 			pushSeqCmd(0, '', '', f"Mission QNH from DCS: {entries['ALTIMETER SETTING']} inHg ({qnh['mb']:.0f} mb)")
 		else:
 			pushSeqCmd(0, '', '', 'DCS did not give the mission QNH: the altimeter setting on CARP INIT 3/5 is left as it is.')
-	if not (entries['ALT W/V'] and entries['SFC W/V']):
-		altWind, sfcWind = carpWinds(helper, piPosition, dropAltitudeFeet)
-		entries['ALT W/V'] = entries['ALT W/V'] or (windEntry(altWind) if altWind else '')
-		entries['SFC W/V'] = entries['SFC W/V'] or (windEntry(sfcWind) if sfcWind else '')
-		pushSeqCmd(0, '', '', f"Winds over {pi}: ALT W/V {entries['ALT W/V'] or 'not available'} at {dropAltitudeFeet or '?'} ft, SFC W/V {entries['SFC W/V'] or 'not available'}")
+	# The winds: the probe wind for now, replaced by no wind once CARP PROG has shown a release point with it (see CARP_NO_WIND and further down).
+	for field in ('ALT W/V', 'SFC W/V'):
+		entries[field] = CARP_PROBE_WIND
 	if sat is not None and aircraftFeet is not None:
 		if not entries['ALT TEMP'] and dropAltitudeFeet is not None:
 			entries['ALT TEMP'] = str(temperatureAt(dropAltitudeFeet, sat, aircraftFeet))
 		if not entries['SFC TEMP'] and piElevationFeet is not None:
 			entries['SFC TEMP'] = str(temperatureAt(piElevationFeet, sat, aircraftFeet))
 		pushSeqCmd(0, '', '', f"SAT {sat} C at {aircraftFeet:.0f} ft: ALT TEMP {entries['ALT TEMP'] or 'not entered'}, SFC TEMP {entries['SFC TEMP'] or 'not entered'}")
-	realWinds = [entries['ALT W/V'], entries['SFC W/V']] # as the manual has them: where the wind comes from
-	for field in ('ALT W/V', 'SFC W/V'):
-		entries[field] = carpWindAsEntered(entries[field])
 	pilot.press('PREV', 'PREV ... CARP INIT 3/5')
 	yield from showing(3)
 	for field in ('ALT W/V', 'SFC W/V', 'ALT TEMP', 'SFC TEMP', 'ALTIMETER SETTING'):
@@ -1738,8 +1779,6 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 		elements = yield from showing(page)
 		empty[page] = carpEmptyFields(elements)
 		advisories.add(carpAdvisory(elements))
-		if page == 1:
-			shownCourse = re.search(r'(\d{3})T', carpFieldShown(elements, 'RUN IN CRS') or '') or re.search(r'/(\d{3})T', ';'.join(elements.values()))
 	missing = [field for page in sorted(empty) for field in empty[page]]
 	problems = [CARP_ADVISORIES[advisory] for advisory in sorted(advisories - {None})]
 	if missing:
@@ -1753,24 +1792,45 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 		if shown and shown[0].startswith('MOD'):
 			raise RuntimeError('EXEC did not activate the CARP: the CNI still shows it as a modification.')
 
-	# CARP PROG 1/2 shows where the CNI has put the release point: short (SH) or long (LG) of the PI.  A wind from behind carries the load on, so the release point has to be short, and long for one from ahead.
-	# If it is the other way round the CNI is working from its sensed wind, which it takes the wrong way (see carpWindAsEntered): L2 switches WINDS from SEN to ENT.
-	tailwind = tailwindKnots(realWinds, int(shownCourse[1])) if shownCourse else None
-	if tailwind is not None and abs(tailwind) >= 2:
-		wanted = 'SH' if tailwind > 0 else 'LG'
-		pilot.press('SELECT_12', 'CARP INIT R6 ... CARP PROG>')
-		for attempt in range(2):
-			prog = yield from pilot.read(0.6)
-			placed = re.search(r'\d+(SH|LG)/', ';'.join(prog.values()))
-			if not placed or placed[1] == wanted:
-				break
-			if not attempt:
-				pilot.press('SELECT_2', 'CARP PROG L2 ... WINDS to ENT')
-		else:
-			problems.append('The release point is on the wrong side of the P I for this wind. Check CARP PROG.')
-		pushSeqCmd(0, '', '', f"Wind along the run in: {tailwind:+.0f} kt (plus is from behind).  CARP PROG: {placed[0] if placed else 'no release point shown'}")
+	# CARP PROG 1/2 shows where the CNI has put the release point, short (SH) or long (LG) of the PI, and L2 there switches WINDS between SEN (sensed) and ENT (entered).
+	# The release point has to be the still air one (see CARP_NO_WIND), which takes no wind entered and WINDS at ENT.  Which of the two WINDS is at is told by what the release point does
+	# when the probe wind is swapped for no wind: it moves only if the entered winds are in use.
+	def releasePoint(prog):
+		placed = re.search(r'\d+(?:SH|LG)/\w*', ';'.join(prog[ordinal] for ordinal in sorted(prog)))
+		return placed[0] if placed else None
+
+	pilot.press('SELECT_12', 'CARP INIT R6 ... CARP PROG>')
+	withProbe = releasePoint((yield from pilot.read(0.6)))
+	pilot.press('MSN', 'MSN ... MISSIONS')
+	pilot.press('SELECT_8', 'MISSIONS R2 ... CARP INIT>', 0.4)
+	yield from showing(1)
+	pilot.press('NEXT', 'NEXT ... CARP INIT 2/5')
+	pilot.press('NEXT', 'NEXT ... CARP INIT 3/5')
+	yield from showing(3)
+	for field in ('ALT W/V', 'SFC W/V'):
+		entries[field] = CARP_NO_WIND
+		yield from enter(field)
+	elements = yield from showing(3)
+	if carpInitPage(elements)[0].startswith('MOD'):
+		pilot.press('EXEC', 'EXEC ... activate the still air winds')
+		shown = carpInitPage((yield from pilot.read()))
+		if shown and shown[0].startswith('MOD'):
+			raise RuntimeError(f'EXEC did not activate the change of the CARP winds to none: CARP INIT 3/5 may still hold the probe wind {CARP_PROBE_WIND}.')
+	pilot.press('SELECT_12', 'CARP INIT R6 ... CARP PROG>')
+	prog = yield from pilot.read(0.6)
+	stillAir = releasePoint(prog)
+	if withProbe is None or stillAir is None:
+		if not missing:
+			problems.append('CARP PROG shows no release point. Check that winds is set to entered there.')
+	elif stillAir == withProbe:
+		# Taking the entered wind away changed nothing: the CNI is working from its sensed wind.
+		pilot.press('SELECT_2', 'CARP PROG L2 ... WINDS to ENT')
+		prog = yield from pilot.read(0.6)
 		if any(value.startswith('MOD') for value in prog.values()):
 			pilot.press('EXEC', 'EXEC ... activate the change')
+		pushSeqCmd(0, '', '', f"CARP PROG: WINDS switched to ENT.  Release point {withProbe} with the sensed wind, {releasePoint(prog) or 'not shown'} in still air")
+	else:
+		pushSeqCmd(0, '', '', f'CARP PROG: WINDS already at ENT.  Release point {stillAir} in still air ({withProbe} with the probe wind {CARP_PROBE_WIND})')
 
 	if vars.get('release') != 'auto':
 		pushSeqCmd(dt, 'scriptSpeech', ' '.join(problems) or 'CARP set up. Check the CARP pages, then run the drop checklist.')

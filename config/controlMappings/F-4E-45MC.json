@@ -1,5 +1,101 @@
 {
 	"controls": {
+		"MODERN_F4E.RADAR_POWER": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: radar power, absolute knob value (0 = OFF, 0.25 = TEST, 0.5 = STBY, 0.75 = OPR, 1 = EMER)",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3009,
+			"description": "F-4E Modern Avionics mod: radar power, absolute knob value (0 = OFF, 0.25 = TEST, 0.5 = STBY, 0.75 = OPR, 1 = EMER)",
+			"deviceId": 203,
+			"type": "raw"
+		},
+		"MODERN_F4E.SCREEN_BRIGHTNESS": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: WSO scope brightness, 0..1",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3025,
+			"description": "F-4E Modern Avionics mod: WSO scope brightness, 0..1",
+			"deviceId": 204,
+			"type": "raw"
+		},
+		"MODERN_F4E.SCREEN_CONTRAST": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: WSO scope contrast, 0..1",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3023,
+			"description": "F-4E Modern Avionics mod: WSO scope contrast, 0..1",
+			"deviceId": 204,
+			"type": "raw"
+		},
+		"MODERN_F4E.RANGE_CURSOR_BRIGHTNESS": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: WSO range-cursor brightness, 0..1",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3024,
+			"description": "F-4E Modern Avionics mod: WSO range-cursor brightness, 0..1",
+			"deviceId": 204,
+			"type": "raw"
+		},
+		"MODERN_F4E.OFFSET_CURSOR_BRIGHTNESS": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: WSO offset-cursor brightness, 0..1",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3026,
+			"description": "F-4E Modern Avionics mod: WSO offset-cursor brightness, 0..1",
+			"deviceId": 204,
+			"type": "raw"
+		},
+		"MODERN_F4E.SCREEN_MODE": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: WSO scope MODE knob, absolute knob value (0.8 = RDR)",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3027,
+			"description": "F-4E Modern Avionics mod: WSO scope MODE knob, absolute knob value (0.8 = RDR)",
+			"deviceId": 204,
+			"type": "raw"
+		},
+		"MODERN_F4E.RWR_SCREEN_BRIGHTNESS": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: pilot RWR screen brightness, 0..1",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3049,
+			"description": "F-4E Modern Avionics mod: pilot RWR screen brightness, 0..1",
+			"deviceId": 202,
+			"type": "raw"
+		},
+		"MODERN_F4E.RWR_AUDIO_VOLUME": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: pilot RWR audio volume, 0..1",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3002,
+			"description": "F-4E Modern Avionics mod: pilot RWR audio volume, 0..1",
+			"deviceId": 202,
+			"type": "raw"
+		},
 		"ACCELEROMETER.Accelerometer_Pilot_Reset": {
 			"arg": 72,
 			"argLim": [

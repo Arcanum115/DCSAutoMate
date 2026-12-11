@@ -472,6 +472,128 @@ def AirStart(config, vars, helper, *args, **kwargs):
 	return seq
 
 
+# Fork addition: where each switch sat in a cold-start A-10C II (recorded 2026-12-08, full recording in config/A-10C_2-cold-cockpit-snapshot.json).
+# Shutdown puts them back at the end so the jet can be cold-started again.  Values are position indexes.
+# Left out on purpose: emergency, jettison, test and trim controls, gear, canopy, ladder, seat, push buttons, circuit breakers, the CDU/UFC/MFCD keys and the radio, intercom, TACAN channel, ILS and IFF code selectors.
+A10C2_COLD_POSITIONS = {
+	'AAP': {
+		'PNT-LEV-PAGE-SEL-SWITCH': 0, # CDU Page Select
+		'PNT-LVR-STEER-PT-SEL-SWITCH': 2, # Use Steerpoint From Active Flight Plan
+		'PTR-TMB-CDU-SWITCH': 0, # CDU Power On/Off
+		'PTR-TMB-EGI-SWITCH': 0, # EGI Power On/Off
+	},
+	'AHCP': {
+		'PNT-TMB-AHCP-CICU': 0, # Turn On/Off CICU
+		'PNT-TMB-AHCP-GUNPAC': 1, # Gun Arm Mode
+		'PNT-TMB-AHCP-IFFCC': 0, # Turn On/Off/Test IFFCC
+		'PNT-TMB-AHCP-JTRS': 0, # JTRS Datalink On/Off)
+		'PNT-TMB-AHCP-LARM': 1, # Laser Arm
+		'PNT-TMB-AHCP-MARM': 1, # Master Arm
+		'PNT-TMB-AHCP-NORM': 1, # NORM/Standby HUD Mode
+		'PNT-TMB-AHCP-TGP': 0, # Targeting Pod Power On/Off
+		'PNT-TMB-AHCP-TIME': 1, # Day/Night HUD Mode
+	},
+	'AN_APN_194': {
+		'PTR-LCP-RDRALTM': 1, # Radar Altimeter Normal/Disabled
+	},
+	'AUTOPILOT': {
+		'PTR-ALCP-HARSSAS': 0, # HARS-SAS Override/NORM
+		'PTR-ANTI-SKID': 0, # Anti Skid
+		'PTR-LCP-AUTOPILOT-PATH-ALT': 1, # Autopilot Mode Select Switch
+		'PTR-LCP-EAC': 0, # EAC On/Off
+		'PTR-SASP-PITCH-SASENGAGE-L': 0, # Pitch SAS Engage left
+		'PTR-SASP-PITCH-SASENGAGE-R': 0, # Pitch SAS Engage right
+		'PTR-SASP-YAW-SASENGAGE-L': 0, # Yaw SAS Engage left
+		'PTR-SASP-YAW-SASENGAGE-R': 0, # Yaw SAS Engage right
+	},
+	'CMSP': {
+		'PNT-LEV-CMSP-MODE': 0, # Master CMS Mode Select
+	},
+	'CPT_MECH': {
+		'PTR-FLAPS': 0, # Flap Setting
+	},
+	'DVADR': {
+		'DVADR-RC-FUNC-CONTROL-SW-PTR': 0, # Function control toggle switch
+		'DVADR-VIDEO-SW-PTR': 0, # Video selector toggle switch (N/A)
+	},
+	'ELEC_INTERFACE': {
+		'PTR-EPP-AC-GEN-PWR-L': 1, # Left AC Generator Power
+		'PTR-EPP-AC-GEN-PWR-R': 1, # Right AC generator Power
+		'PTR-EPP-APU-GEN-PWR': 0, # APU Generator On/Off
+		'PTR-EPP-BATTERY-PWR': 0, # Battery Power
+	},
+	'ENGINE_SYSTEM': {
+		'PTR-APU-START': 0, # APU On/Off
+		'PTR-FUEL-FLOW-L': 1, # Left Engine Fuel Flow Control
+		'PTR-FUEL-FLOW-R': 1, # Right Engine Fuel Flow Control
+	},
+	'ENVIRONMENT_SYSTEM': {
+		'PTR-ENVCP-BLEED-AIR': 1, # Bleed Air
+		'PTR-ENVCP-MAIN-AIR-SUPPLY': 1, # Main Air Supply
+		'PTR-ENVCP-PITOT-HEAT': 0, # Pitot Heater
+		'PTR-ENVCP-TEMP-PRESS': 0, # Temperature/Pressure Control
+		'PTR-ENVCP-WINDSHIELD-DEFOG': 0, # Windshield Defog/Deice
+		'PTR-ENVCP-WINDSHIELD-RREMOVE-WASH': 1, # Windshield Rain Removal/Wash
+	},
+	'FUEL_SYSTEM': {
+		'PTR-FQIS-SELECT': 2, # Fuel display selector
+		'PTR-FSCP-BOOST-PUMPS-MAIN-L': 1, # Boost Pumps Main Fuselage Left
+		'PTR-FSCP-BOOST-PUMPS-MAIN-R': 1, # Boost Pumps Main Fuselage Right
+		'PTR-FSCP-BOOST-PUMPS-WING-L': 1, # Boost Pumps Left Wing
+		'PTR-FSCP-BOOST-PUMPS-WING-R': 1, # Boost Pumps Right Wing
+		'PTR-FSCP-CROSS-FEED': 0, # Cross Feed
+		'PTR-FSCP-EXT-TANKS-FUS': 0, # External Fuselage Tank Boost Pump
+		'PTR-FSCP-EXT-TANKS-WING': 0, # External Wing Tanks Boost Pumps
+		'PTR-FSCP-FILLDISABLE-MAIN-L': 0, # Fill Disable Main Left
+		'PTR-FSCP-FILLDISABLE-MAIN-R': 0, # Fill Disable Main Right
+		'PTR-FSCP-FILLDISABLE-WING-L': 0, # Fill Disable Wing Left
+		'PTR-FSCP-FILLDISABLE-WING-R': 0, # Fill Disable Wing Right
+		'PTR-FSCP-RCVR-LEVER': 1, # Aerial Refueling Slipway Control Lever
+		'PTR-FSCP-SIG-AMPL': 1, # Signal Amplifier Norm/Override
+		'PTR-FSCP-TK-GATE': 0, # Tank Gate
+	},
+	'HARS': {
+		'PTR-HARS-CP-MAG-VAR': 1, # HARS MAG VAR
+		'PTR-HARS-CP-N-S': 1, # HARS N/S toggle switch
+		'PTR-HARS-CP-SLAVE': 1, # HARS SLAVE-DG mode
+	},
+	'IFF': {
+		'PTR-ANTSP-IFF': 0, # IFF antenna switch
+		'PTR-IFFCP-MASTER': 0, # Master
+		'PTR-IFFCP-ON-OUT': 0, # IFF On/Out
+		'PTR-IFFCP-OUT-AUDIO-LIGHT': 1, # Audio/light
+	},
+	'LIGHT_SYSTEM': {
+		'PTR-ALCP-NVIS-LTS': 0, # Nightvision Lights
+		'PTR-LGHTCP-ACCEL-COMP': 0, # Accelerometer & Compass Lights
+		'PTR-LGHTCP-ANTICOLLISION': 0, # Anticollision Lights
+		'PTR-LGHTCP-NOSE-ILLUM': 0, # Nose Illumination
+		'PTR-LGHTCP-POSITION': 1, # Position Lights, FLASH/OFF/STEADY
+		'PTR-LGHTCP-SIGNAL-LTS': 1, # Signal Lights
+		'PTR-LIGHTS-LAND': 1, # Land Taxi Lights
+	},
+	'MFCD_LEFT': {
+		'PNT-LVR-MFD-L': 0, # DAY/NIGHT/OFF
+	},
+	'MFCD_RIGHT': {
+		'PNT-LVR-MFD-R': 0, # DAY/NIGHT/OFF
+	},
+	'NMSP': {
+		'PTR-NMSP-ABLE-STOW': 1, # ABLE-STOW ADI Localizer Bar
+	},
+	'OXYGEN_SYSTEM': {
+		'PTR-OXYGENCP-OXYGEN-DILUTER': 0, # Oxygen Normal/100%
+		'PTR-OXYGENCP-SUPPLY': 1, # Oxygen Supply On/Off
+	},
+	'SCORPION_HMCS': {
+		'HVI_switch_point': 1, # Scorpion HMCS Power
+	},
+	'TACAN_CTRL_PANEL': {
+		'PTR-TACAN-MODE': 0, # Mode Dial
+	},
+}
+
+
 def Shutdown(config, vars, helper, *args, **kwargs):
 	seq = []
 	dt = 0.3
@@ -597,5 +719,16 @@ def Shutdown(config, vars, helper, *args, **kwargs):
 
 	# BATTERY PWR switch - OFF (right console forward outboard)
 	pushSeqCmd(dt, 'ELEC_INTERFACE.PTR-EPP-BATTERY-PWR', 0)
+
+	# Fork addition: put every remaining switch back where a cold-start jet has it.
+	pushSeqCmd(dt, 'scriptSpeech', 'Resetting the cockpit.')
+	for device, positions in A10C2_COLD_POSITIONS.items():
+		for control, position in positions.items():
+			pushSeqCmd(0.03, f'{device}.{control}', position)
+	# Light knobs that are fully down in a cold jet.
+	pushSeqCmd(dt, 'LIGHT_SYSTEM.PTR-LGHTCP-FLOOD', 0)
+	pushSeqCmd(dt, 'LIGHT_SYSTEM.PTR-LGHTCP-FORMATION', 0)
+	pushSeqCmd(dt, 'LIGHT_SYSTEM.PTR-FSCP-RCVR-LT', 0)
+	pushSeqCmd(dt, 'scriptSpeech', 'Shutdown complete.')
 
 	return seq

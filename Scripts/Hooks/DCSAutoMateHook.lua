@@ -191,6 +191,26 @@ local function applyMonitorLayout()
 end
 
 
+-- Fork: clicking a dropdown asks DCSAutoMate for the options of every dropdown again, so a list that is read from the cockpit (the C-130J's CNI waypoints)
+-- is as the cockpit is now, not as it was when the script was selected.  At most once in 5 sec, and never while a script runs: reading such a list presses cockpit keys.
+local monitorVarOptionsRequestedAt = 0
+local function refreshVarOptions()
+	local now = os.clock()
+	if monitorScriptRunning or monitorPopulatingUi or monitorIgnoreVarsGridChanges or not monitorSendUiCommand then
+		return
+	end
+	if now - monitorVarOptionsRequestedAt < 5 then
+		return
+	end
+	monitorVarOptionsRequestedAt = now
+	for varName, widget in pairs(monitorVarsGridValueCombosByVar or {}) do
+		if widget.newItem then
+			monitorSendUiCommand('getVarOptions', { module = monitorSelectedModule, script = monitorSelectedScript, var = tostring(varName) })
+		end
+	end
+end
+
+
 local function populateVarsGrid(varNames, varLabels, varTypes)
 	local okPopulate, errPopulate = pcall(function()
 	if not monitorVarsGrid then
@@ -207,6 +227,7 @@ local function populateVarsGrid(varNames, varLabels, varTypes)
 	end
 
 	monitorIgnoreVarsGridChanges = true
+	monitorVarOptionsRequestedAt = os.clock() -- the options are asked for below
 	pcall(function() monitorVarsGrid:removeAllRows() end)
 	monitorVarsGridValueCombosByVar = {}
 
@@ -307,8 +328,16 @@ local function populateVarsGrid(varNames, varLabels, varTypes)
 					if self.dcsAutoMateLabelToValue and self.dcsAutoMateLabelToValue[selectedLabel] then
 						valueKey = tostring(self.dcsAutoMateLabelToValue[selectedLabel])
 					end
+					-- Remembered so that a refresh of the options asked for just before this choice (see refreshVarOptions) can't put the old choice back.
+					self.dcsAutoMateChosenValue = valueKey
+					self.dcsAutoMateChosenAt = os.clock()
 					appendMonitorText('Var: ' .. tostring(self.dcsAutoMateVarLabel or vName) .. ' = ' .. selectedLabel)
 					monitorSendUiCommand('varSelection', { module = monitorSelectedModule, script = monitorSelectedScript, var = vName, selectedValue = valueKey })
+				end
+				-- Not every DCS version is sure to have this callback on a combo box: without it the lists refresh as before, when the script is selected.
+				local okRefresh, errRefresh = pcall(function() combo:addMouseDownCallback(function() refreshVarOptions() end) end)
+				if not okRefresh then
+					log('VarsGrid combo refresh-on-click not available: err=' .. tostring(errRefresh))
 				end
 
 				monitorVarsGridValueCombosByVar[tostring(varName or '')] = combo
@@ -1331,6 +1360,9 @@ local function tryHandleUiReplyMessage(msg)
 		if varName ~= "" and monitorVarsGridValueCombosByVar and monitorVarsGridValueCombosByVar[varName] then
 			local combo = monitorVarsGridValueCombosByVar[varName]
 			if combo.newItem then
+				if combo.dcsAutoMateChosenAt and combo.dcsAutoMateChosenAt >= monitorVarOptionsRequestedAt then
+					selectedValue = tostring(combo.dcsAutoMateChosenValue or selectedValue) -- chosen after these options were asked for
+				end
 				monitorIgnoreVarsGridChanges = true
 				pcall(function() combo:clear() end)
 				combo.dcsAutoMateLabelToValue = {}

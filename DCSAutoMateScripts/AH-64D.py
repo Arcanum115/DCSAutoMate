@@ -1076,6 +1076,79 @@ def HotStart(config, vars, helper, *args, **kwargs):
 
 ###############################################################################
 ###############################################################################
+# Fork addition: where each switch sat in a cold-start AH-64D (recorded 2026-12-08, full recording in config/AH-64D-cold-cockpit-snapshot.json).
+# Shutdown puts them back at the end so the aircraft can be cold-started again.  Values are position indexes.
+# Left out on purpose: fire, jettison, zeroize and emergency controls, the M4, push buttons (most of this cockpit: their lit state can't be set by position), the MPD/KU/EUFD keys and the radio volumes.
+# The rotor brake is also left where Shutdown puts it (BRK) so the rotor still gets stopped; a cold aircraft has it OFF and Cold Start sets it.
+AH64D_COLD_POSITIONS = {
+	'ELEC_INTERFACE': {
+		'NVS_MODE_PLT_KNOB': 0, # NVS MODE switch - OFF
+		'NVS_MODE_CPG_KNOB': 0, # NVS MODE switch - OFF
+		'SP_SELECT_SW': 1, # Processor Select switch - AUTO
+		'VCP_ACM_SW': 0, # Automatic Contrast Mode switch - OFF
+	},
+	'EXTLIGHTS_SYSTEM': {
+		'NavLights': 1, # 0 = DIM, 1 = OFF, 2 = BRT
+		'AntiCollLights': 1, # 0 = RED, 1 = OFF, 2 = WHT
+	},
+	'MFD_PLT_LEFT': {'MODE_KNOB': 2}, # 0 = MONO, 1 = NT, 2 = DAY
+	'MFD_PLT_RIGHT': {'MODE_KNOB': 2},
+	'MFD_CPG_LEFT': {'MODE_KNOB': 2},
+	'MFD_CPG_RIGHT': {'MODE_KNOB': 2},
+	'TEDAC': {
+		'TDU_MODE_KNOB': 0, # 0 = OFF, 1 = NT, 2 = DAY
+		'LHG_TADS_SENSOR_SELECT_SW': 2, # 0 = DVO (not used), 1 = TV, 2 = FLIR (default)
+		'RHG_LT_SW': 1, # 0 = M (manual), 1 = O (off), 2 = A (automatic)
+		'RHG_IAT_POLARITY_SW': 1, # Image Auto Tracker polarity - A (auto)
+	},
+	'CMWS': {
+		'CMWS_ARM_SAFE_SW': 0, # SAFE
+		'CMWS_CMWS_NAV_SW': 0, # NAV
+		'CMWS_BYPASS_AUTO_SW': 0, # AUTO
+		'CMWS_JETT_COVER': 0, # Cover closed
+	},
+	'COMM_PANEL_PLT': {
+		'VHF_disable': 0, 'UHF_disable': 0, 'FM1_disable': 0, 'FM2_disable': 0, 'HF_disable': 0, 'ADF_disable': 0, 'VCR_disable': 0, # Volume knobs pushed in (not muted)
+	},
+	'COMM_PANEL_CPG': {
+		'VHF_disable': 0, 'UHF_disable': 0, 'FM1_disable': 0, 'FM2_disable': 0, 'HF_disable': 0, 'ADF_disable': 0, 'VCR_disable': 0, # Volume knobs pushed in (not muted)
+	},
+}
+
+# Knobs with no fixed positions, as recorded from the same cold aircraft (0..1).
+AH64D_COLD_KNOBS = {
+	'CPTLIGHTS_SYSTEM.SignalPLT': 0,
+	'CPTLIGHTS_SYSTEM.PrimaryPLT': 0,
+	'CPTLIGHTS_SYSTEM.StbyInstPLT': 0,
+	'CPTLIGHTS_SYSTEM.FloodPLT': 0,
+	'CPTLIGHTS_SYSTEM.SignalCPG': 0,
+	'CPTLIGHTS_SYSTEM.PrimaryCPG': 0,
+	'CPTLIGHTS_SYSTEM.FloodCPG': 0,
+	'EXTLIGHTS_SYSTEM.FormationLights': 0,
+	'MFD_PLT_LEFT.BRT_KNOB': 1.0,
+	'MFD_PLT_LEFT.VID_KNOB': 0.5,
+	'MFD_PLT_RIGHT.BRT_KNOB': 1.0,
+	'MFD_PLT_RIGHT.VID_KNOB': 0.5,
+	'MFD_CPG_LEFT.BRT_KNOB': 1.0,
+	'MFD_CPG_LEFT.VID_KNOB': 0.5,
+	'MFD_CPG_RIGHT.BRT_KNOB': 1.0,
+	'MFD_CPG_RIGHT.VID_KNOB': 0.5,
+	'EUFD_PLT.BRT': 1.0,
+	'EUFD_CPG.BRT': 1.0,
+	'KU_PLT.BrightnessKnob': 1.0,
+	'KU_CPG.BrightnessKnob': 1.0,
+	'CMWS.CMWS_LAMP_KNOB': 0.5,
+	'CMWS.CMWS_AUDIO_KNOB': 1.0,
+	'ELEC_INTERFACE.VCP_IHADSS_BRT_KNOB': 0.2,
+	'ELEC_INTERFACE.VCP_IHADSS_CON_KNOB': 0.5,
+	'ELEC_INTERFACE.VCP_SYM_BRT_KNOB': 0.32,
+	'ELEC_INTERFACE.VCP_FLIR_GAIN_KNOB': 0.4,
+	'ELEC_INTERFACE.VCP_FLIR_LEV_KNOB': 0.475,
+	'TEDAC.TDU_GAIN_KNOB': 0.408,
+	'TEDAC.TDU_LEV_KNOB': 0.475,
+}
+
+
 def Shutdown(config, vars, helper, *args, **kwargs):
 	seq = []
 	dt = 0.3
@@ -1185,6 +1258,15 @@ def Shutdown(config, vars, helper, *args, **kwargs):
 	# Canopy Door - Open
 	pushSeqCmd(dt, 'CPT_MECH.CPG_Door_Lock', 1)
 	pushSeqCmd(dt, 'CPT_MECH.PLT_Door_Lock', 1)
+
+	# Fork addition: put the remaining switches and knobs back where a cold-start aircraft has them.
+	pushSeqCmd(dt, 'scriptSpeech', 'Resetting the cockpit.')
+	for device, positions in AH64D_COLD_POSITIONS.items():
+		for control, position in positions.items():
+			pushSeqCmd(0.03, f'{device}.{control}', position)
+	for control, value in AH64D_COLD_KNOBS.items():
+		pushSeqCmd(0.03, control, value)
+	pushSeqCmd(dt, 'scriptSpeech', 'Shutdown complete.')
 
 	return seq
 

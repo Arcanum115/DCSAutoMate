@@ -4,7 +4,12 @@ Python scripting engine for DCS World.
 > **Kudos to the original developers:** DCSAutoMate was created by [SlipHavoc](https://github.com/SlipHavoc), and nearly all of what makes it work is their design and hard work.  This fork only builds on it.  Please support their work: star and follow the original repo at [SlipHavoc/DCSAutoMate](https://github.com/SlipHavoc/DCSAutoMate), and report bugs and send contributions upstream where they apply.  Thank you, SlipHavoc!
 
 > **Fork notice:** this is [Arcanum115](https://github.com/Arcanum115)'s fork of [SlipHavoc's DCSAutoMate](https://github.com/SlipHavoc/DCSAutoMate), based on DCSAutoMate 2.0.0.  It adds:
-> * **F-4E:** once the INS is aligned, both cold starts set weapon select to BOMBS, jettison select to STORES, the reticle to 40 mils and the formation lights on.  Jester sets the radar to active and 25 NM wide, the jammer to transmit and chaff/flares to single, and takes over countermeasures dispensing.  The cold starts and the hot start finish by turning the RWR on, selecting LOW ALT mode and setting the RWR volume to minimum.  Cartridge starts set the right generator switch ON before firing, and the BATH alignment wait in Cold Start No Jester now ends when the ALIGN light starts flashing.
+> * **F-4E:** once the INS is aligned, both cold starts set weapon select to BOMBS, jettison select to STORES, the reticle to 40 mils and the formation lights on.  Jester sets the radar to active and 25 NM wide, the jammer to transmit and chaff/flares to single, and takes over countermeasures dispensing.  The cold starts end with the WSO radar at OPR and RDR with its screen knobs full, Interlock IN, gun rate LOW, wing lights bright with the fuselage and tail lights off, and the RWR on in LOW ALT mode (volume at maximum after a cold start, minimum after the hot start).  Cartridge starts set the right generator switch ON before firing and cycle a generator whose GEN OUT light stays on, and the BATH alignment wait in Cold Start No Jester now ends when the ALIGN light starts flashing.
+> * **F-4E Shutdown:** the module's own Auto Stop, or the manual's After Landing, Engine Shutdown and Before Leaving Cockpit checklists, ending with every switch back where a cold jet has it.
+> * **F-4E Modern Avionics mod:** detected automatically; the radar and RWR settings go to the mod's own controls.
+> * **FA-18E and EA-18G (CJS Super Hornet mod):** the F/A-18C scripts, for the mod aircraft that fly with the stock Hornet cockpit.
+> * **F/A-18C, FA-18E, EA-18G HMD choice:** JHMCS (default, no alignment test), JHMCS with alignment test, or NVG.
+> * **Shutdown cockpit reset (A-10C II, AH-64D, C-130J):** Shutdown ends by putting the switches back where a cold aircraft has them, so the next cold start begins from the same cockpit.
 > * **C-130J Cold Start:** APU to RUN right after battery on, a faster ECB reset, and all four engines started together with the throttles held at ground idle.  Also full defensive systems setup, RWR volume, computer drop switch, ARC-210, exterior lighting by day or night, both CNI-MUs and the pilot AMU display layout.  The pilot HUD stays caged.
 > * **C-130J Shutdown:** the same switches in about 3 seconds instead of 17, with the engines stopped first.
 > * **C-130J WIP MOAB Drop and WIP CARP Airdrop (work in progress):** set up a GBU-43 drop or a CARP container drop on the pilot CNI-MU from the flight plan waypoints you pick, and can run the release.  Expect rough edges.
@@ -35,7 +40,7 @@ DCSAutoMate can also be used to script any other cockpit commands, such as addin
 
 **Installation and setup**
 
-1. Download `DCSAutoMate-2.1.0-fork.zip` from this fork's [Releases page](https://github.com/Arcanum115/DCSAutoMate/releases) and extract it to a folder of your choice.  Keep all the files together; the programs look for their data files in their own folder.
+1. Download `DCSAutoMate-2.2.0-fork.zip` from this fork's [Releases page](https://github.com/Arcanum115/DCSAutoMate/releases) and extract it to a folder of your choice.  Keep all the files together; the programs look for their data files in their own folder.
 2. Run **DCSAutoMate.exe**.  It should detect that the DCSAutoMate script files need to be added to your Saved Games DCS folder and install them automatically.  (You can install or re-install them manually if needed by going to **Settings → Install/Update DCS Scripts...**.)  This also adds an include line to your `Export.lua` if needed.  It will warn you before overwriting existing files.
 
 The exes aren't code-signed, so Windows SmartScreen may warn that it doesn't recognize them the first time you run them.  Click **More info**, then **Run anyway**.
@@ -81,12 +86,13 @@ DCSAutoMate 2.0 introduces a new in-game interface (overlay) that allows you to 
 | C-101CC, C-101EB | Cold Start, Hot Start |
 | C-130J-30 | Cold Start, Hot Start, Air Start, Shutdown, WIP MOAB Drop, WIP CARP Airdrop |
 | CH-47F | Cold Start, Hot Start, Shutdown |
-| F-4E | Cold Start With Jester, Cold Start No Jester, Auto Start, Hot Start, Air Start |
+| F-4E | Cold Start With Jester, Cold Start No Jester, Auto Start, Hot Start, Air Start, Shutdown |
 | F-5E | Cold Start, Hot Start |
 | F-15E | Cold Start, Hot Start, Air Start, Shutdown, Load Route, Load Scratchpad |
 | F-16C | Cold Start, Hot Start, Air Start, Shutdown, Load Route, Load Scratchpad |
 | F-86F | Cold Start, Hot Start, Air Start, Shutdown |
 | FA-18C | Cold Start, Hot Start, Air Start, Shutdown, Load Route, Load Scratchpad |
+| FA-18E, EA-18G (CJS Super Hornet mod) | Cold Start, Hot Start, Air Start, Shutdown, Load Route, Load Scratchpad |
 | Ka-50 Black Shark II | Cold Start, Hot Start |
 | Ka-50 Black Shark III | Cold Start, Hot Start, Shutdown |
 | Mi-8MTV2 | Cold Start, Hot Start, Shutdown |

@@ -29,8 +29,9 @@ def getScriptData():
 					'hmd': {
 						'label': 'HMD',
 						'options': {
-							'withJhmcs': 'With JHMCS',
-							'noJhmcs': 'NVG or none',
+							'jhmcsNoAlign': 'JHMCS',
+							'jhmcsAlign': 'JHMCS with alignment test',
+							'nvg': 'NVG',
 						},
 					},
 				},
@@ -56,8 +57,8 @@ def getScriptData():
 					'hmd': {
 						'label': 'HMD',
 						'options': {
-							'withJhmcs': 'With JHMCS',
-							'noJhmcs': 'NVG or none',
+							'jhmcsNoAlign': 'JHMCS',
+							'nvg': 'NVG',
 						},
 					},
 				},
@@ -213,6 +214,10 @@ def getScriptData():
 #		return vars
 
 
+# HMD menu choices that mean the JHMCS is worn (fork change: 'jhmcsNoAlign' is the default, 'jhmcsAlign' adds the cold start HMD test and alignment, 'nvg' leaves the HMD off).
+JHMCS_OPTIONS = ('jhmcsNoAlign', 'jhmcsAlign')
+
+
 def getInfo():
 	return ''
 
@@ -221,7 +226,7 @@ def autoSelect(context):
 	kit = context.read('arg.PLT_HelmetMountedKit')['arg.PLT_HelmetMountedKit'] # 0 = JHMCS, 0.5 = none, 1 = NVG
 	if kit is None:
 		return {}
-	return {'vars': {'hmd': 'withJhmcs' if kit < 0.25 else 'noJhmcs'}}
+	return {'vars': {'hmd': 'jhmcsNoAlign' if kit < 0.25 else 'nvg'}}
 
 
 
@@ -325,7 +330,7 @@ def ColdStart(config, vars, helper, *args, **kwargs):
 		pushSeqCmd(dt, 'CPT_LIGHTS.ModeSw', 1) # 0 = DAY (default), 1 = NITE, 2 = NVG
 
 	# HMD knob - ON
-	if vars.get('hmd') == 'withJhmcs':
+	if vars.get('hmd') in JHMCS_OPTIONS:
 		if vars.get('time') == 'day':
 			pushSeqCmd(dt, 'HMD_INTERFACE.BrtKnob', 1.0)
 		else:
@@ -460,7 +465,8 @@ def ColdStart(config, vars, helper, *args, **kwargs):
 	pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_17') # DCLTR OSB
 	pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_16') # DATA OSB
 
-	if vars.get('hmd') == 'withJhmcs':
+	# Fork change: the HMD test and alignment only run for 'JHMCS with alignment test'.  Plain 'JHMCS' still turns the HMD on and sets its range.
+	if vars.get('hmd') == 'jhmcsAlign':
 		# Prepare for HMD align
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_18') # MENU OSB
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_18') # MENU OSB
@@ -469,6 +475,8 @@ def ColdStart(config, vars, helper, *args, **kwargs):
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_11') # HMD OSB
 		pushSeqCmd(8, '', '', "HMD test complete")
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_10') # STOP OSB
+
+	if vars.get('hmd') in JHMCS_OPTIONS:
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_18') # MENU OSB
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_18') # MENU OSB
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_3') # HMD OSB
@@ -477,9 +485,13 @@ def ColdStart(config, vars, helper, *args, **kwargs):
 		for i in range(13): # Press Up Arrow 13 times to set range to 100 nmi (max).
 			pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_14') # Up Arrow OSB
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_19') # RETURN OSB
+
+	if vars.get('hmd') == 'jhmcsNoAlign':
+		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_18') # MENU OSB, leave the HMD page
+	elif vars.get('hmd') == 'jhmcsAlign':
 		# Align HMD.
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_20') # ALIGN OSB
-		pushSeqCmd(dt, 'scriptSpeech', 'Press and hold uncage to align.  Press and release uncage to go to next mode, use T D C to align.  Unbox align O S B when complete.')
+		pushSeqCmd(dt, 'scriptSpeech','Press and hold uncage to align.  Press and release uncage to go to next mode, use T D C to align.  Unbox align O S B when complete.')
 
 	# SET BINGO FUEL - 3000 LBS
 	pushSeqCmd(dt, 'IFEI.IFEI_BTN_UP_ARROW', 1)
@@ -594,7 +606,7 @@ def HotStart(config, vars, helper, *args, **kwargs):
 	pushSeqCmd(dt, 'UFC.Comm2Vol', 0.8, 'COMM 2 vol - 80%')
 
 	# HMD knob - ON
-	if vars.get('hmd') == 'withJhmcs':
+	if vars.get('hmd') in JHMCS_OPTIONS:
 		if vars.get('time') == 'day':
 			pushSeqCmd(dt, 'HMD_INTERFACE.BrtKnob', 1.0)
 		else:
@@ -675,7 +687,7 @@ def HotStart(config, vars, helper, *args, **kwargs):
 	pushSeqCmdBtn(dt, 'UFC.OptSw5') # LTOD OSB
 	pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_17') # TIMEUFC OSB
 
-	if vars.get('hmd') == 'withJhmcs':
+	if vars.get('hmd') in JHMCS_OPTIONS:
 		# Set HMD symbology range to 100 nmi (default is 35 nmi).
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_18') # MENU OSB
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_18') # MENU OSB
@@ -772,7 +784,7 @@ def AirStart(config, vars, helper, *args, **kwargs):
 		pushSeqCmd(dt, 'CPT_LIGHTS.ModeSw', 1) # 0 = DAY (default), 1 = NITE, 2 = NVG
 
 	# HMD knob - ON
-	if vars.get('hmd') == 'withJhmcs':
+	if vars.get('hmd') in JHMCS_OPTIONS:
 		if vars.get('time') == 'day':
 			pushSeqCmd(dt, 'HMD_INTERFACE.BrtKnob', 1.0)
 		else:
@@ -810,7 +822,7 @@ def AirStart(config, vars, helper, *args, **kwargs):
 	pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_8') # FRIEND OSB
 	pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_10') # SA OSB
 
-	if vars.get('hmd') == 'withJhmcs':
+	if vars.get('hmd') in JHMCS_OPTIONS:
 		# Set HMD symbology range to 100 nmi (default is 35 nmi).
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_18') # MENU OSB
 		pushSeqCmdBtn(dt, 'MDI_RIGHT.MDI_PB_18') # MENU OSB

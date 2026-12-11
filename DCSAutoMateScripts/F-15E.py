@@ -397,7 +397,7 @@ def ColdStart(config, vars, helper, *args, **kwargs):
 
 	# BINGO fuel ... As desired (4000 lbs is a good default??) (right lower instrument panel, knob on fuel gauge)
 	for i in range(40):
-		pushSeqCmd(dt, 'FLINST.cmd_3385', 0.1)
+		pushSeqCmd(dt / 5, 'FLINST.cmd_3385', 0.1) # Same 40 knob steps, sent 5x faster (fork change)
 
 	# Add UFC DATA to HUD
 	# Return to MENU 1 screen from anywhere with DATA, MENU.  Go to DATA 1 screen from anywhere with MENU, DATA.
@@ -770,7 +770,7 @@ def HotStart(config, vars, helper, *args, **kwargs):
 
 	# BINGO fuel ... As desired (4000 lbs is a good default??) (right lower instrument panel, knob on fuel gauge)
 	for i in range(40):
-		pushSeqCmd(dt, 'FLINST.cmd_3385', 0.04884)
+		pushSeqCmd(dt / 5, 'FLINST.cmd_3385', 0.04884) # Same 40 knob steps, sent 5x faster (fork change)
 
 	# Add UFC DATA to HUD
 	# Return to MENU 1 screen from anywhere with DATA, MENU.  Go to DATA 1 screen from anywhere with MENU, DATA.
@@ -1084,7 +1084,7 @@ def AirStart(config, vars, helper, *args, **kwargs):
 
 	# BINGO fuel ... As desired (4000 lbs is a good default??) (right lower instrument panel, knob on fuel gauge)
 	for i in range(40):
-		pushSeqCmd(dt, 'FLINST.cmd_3385', 0.04884)
+		pushSeqCmd(dt / 5, 'FLINST.cmd_3385', 0.04884) # Same 40 knob steps, sent 5x faster (fork change)
 
 	# Add UFC DATA to HUD
 	# Return to MENU 1 screen from anywhere with DATA, MENU.  Go to DATA 1 screen from anywhere with MENU, DATA.
@@ -1367,7 +1367,7 @@ def Shutdown(config, vars, helper, *args, **kwargs):
 
 	# BINGO fuel ... zero (right lower instrument panel, knob on fuel gauge)
 	for i in range(40):
-		pushSeqCmd(dt, 'FLINST.cmd_3385', -0.1)
+		pushSeqCmd(dt / 5, 'FLINST.cmd_3385', -0.1) # Same 40 knob steps, sent 5x faster (fork change)
 
 	# Ejection seat ... SAFE (lever on left forward base of seat)
 	pushSeqCmd(dt, 'CNPYSYST.seat_arm_handle', 0)

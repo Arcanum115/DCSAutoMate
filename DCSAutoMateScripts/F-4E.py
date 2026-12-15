@@ -177,6 +177,34 @@ def modernAvionicsRadar():
 	return False
 
 
+# Fork addition (user, 2026-12-14): what the Modern Avionics mod needs at the end of both cold starts and the hot start.  Nothing is sent without the mod.
+def pushModernAvionicsHud(pushSeqCmd, dt):
+	if modernAvionicsRadar():
+		# WSO radar power knob ... all the way up (EMER, the last position).  The user found the mod's radar does not work with the knob lower than that.
+		pushSeqCmd(dt, 'MODERN_F4E.RADAR_POWER', 1.0) # 0 = OFF, 0.25 = TEST, 0.5 = STBY, 0.75 = OPR, 1 = EMER
+		# Every light knob around the WSO's radar scope ... fully up, sent to the mod's display device as absolute 0..1 values (user, 2026-12-14).
+		for knob in ('SCREEN_BRIGHTNESS', 'SCREEN_CONTRAST', 'RANGE_CURSOR_BRIGHTNESS', 'OFFSET_CURSOR_BRIGHTNESS', 'GRID_BRIGHTNESS', 'SCALE_BRIGHTNESS'):
+			pushSeqCmd(dt, f'MODERN_F4E.{knob}', 1.0)
+
+
+# Fork addition: hand countermeasures dispensing to Jester (he only drops chaff and flares once this is set).  Used by both cold starts and the hot start (user, 2026-12-11).
+def pushJesterCountermeasures(pushSeqCmd, dt):
+	# Jester controls countermeasures dispensing.  There's no direct Jester command for this, so drive the wheel: Crew Contract (6) > Countermeasures Dispensing (4), a Manual/Jester selector.
+	# From a cold start the selector is on Manual, so one step clockwise (E) lands on Jester, then W selects it.
+	def jesterWheel(control, msg):
+		pushSeqCmd(dt, f'JESTER_WHEEL.{control}', 1)
+		pushSeqCmd(dt, f'JESTER_WHEEL.{control}', 0)
+		pushSeqCmd(1, '', '', msg)
+	pushSeqCmd(dt, 'scriptSpeech', 'Jester, take over countermeasures.')
+	jesterWheel('PILOT_JESTER_UI_ACTION', 'Open the Jester wheel (A)')
+	jesterWheel('PILOT_JESTER_OPTION_NAV_HOME', 'Wheel to the main menu, wherever it was left')
+	jesterWheel('PILOT_JESTER_OPTION_6', 'Crew Contract')
+	jesterWheel('PILOT_JESTER_OPTION_4', 'Countermeasures Dispensing')
+	jesterWheel('PILOT_JESTER_OPTION_RIGHT', 'Manual > Jester (E)')
+	# Selecting closes the wheel by itself (confirmed in-sim).  Don't hold A afterwards: on a closed wheel that opens it again.
+	jesterWheel('PILOT_JESTER_OPTION_CENTER', 'Select Jester (W)')
+
+
 # Fork addition: combat setup shared by both cold starts, run once the INS is aligned and Jester is present (his commands need him).
 def pushCombatSetup(pushSeqCmd, dt):
 	# Weapon Selector knob ... BOMBS.  The knob's index order isn't the manual's list order (index 2 is TV); 7 = BOMBS was confirmed in-sim.
@@ -191,7 +219,7 @@ def pushCombatSetup(pushSeqCmd, dt):
 		pushSeqCmd(dt, 'MODERN_F4E.SCREEN_CONTRAST', 1.0) # Change Screen Contrast ... 10
 		pushSeqCmd(dt, 'MODERN_F4E.RANGE_CURSOR_BRIGHTNESS', 1.0) # Change Range-Cursor Brightness ... 10
 		pushSeqCmd(dt, 'MODERN_F4E.OFFSET_CURSOR_BRIGHTNESS', 1.0) # Change Offset-Cursor Brightness ... 10
-		pushSeqCmd(dt, 'MODERN_F4E.RADAR_POWER', 0.75) # Radar Power Controls ... OPR (0 = OFF, 0.25 = TEST, 0.5 = STBY, 0.75 = OPR, 1 = EMER)
+		pushSeqCmd(dt, 'MODERN_F4E.RADAR_POWER', 1.0) # Radar Power Controls ... all the way up (user, 2026-12-14: the mod needs it there).  0 = OFF, 0.25 = TEST, 0.5 = STBY, 0.75 = OPR, 1 = EMER
 		pushSeqCmd(dt, 'MODERN_F4E.SCREEN_MODE', 0.8) # Select Screen Mode ... RDR (0.2 per position: OFF, STBY, DSCG TEST, RDR BIT, RDR, TV)
 		# Select Radar Mode ... RDR.  The mod doesn't use this knob, but the stock command still turns it.
 		pushSeqCmd(dt, 'RADAR.RADAR_Mode_Knob_RIO', 1)
@@ -222,20 +250,7 @@ def pushCombatSetup(pushSeqCmd, dt):
 		pushSeqCmd(1, f'JESTER_WHEEL.JESTER_COMMAND_{jesterCommand}', 1)
 		pushSeqCmd(dt, f'JESTER_WHEEL.JESTER_COMMAND_{jesterCommand}', 0)
 
-	# Jester controls countermeasures dispensing.  There's no direct Jester command for this, so drive the wheel: Crew Contract (6) > Countermeasures Dispensing (4), a Manual/Jester selector.
-	# From a cold start the selector is on Manual, so one step clockwise (E) lands on Jester, then W selects it.
-	def jesterWheel(control, msg):
-		pushSeqCmd(dt, f'JESTER_WHEEL.{control}', 1)
-		pushSeqCmd(dt, f'JESTER_WHEEL.{control}', 0)
-		pushSeqCmd(1, '', '', msg)
-	pushSeqCmd(dt, 'scriptSpeech', 'Jester, take over countermeasures.')
-	jesterWheel('PILOT_JESTER_UI_ACTION', 'Open the Jester wheel (A)')
-	jesterWheel('PILOT_JESTER_OPTION_NAV_HOME', 'Wheel to the main menu, wherever it was left')
-	jesterWheel('PILOT_JESTER_OPTION_6', 'Crew Contract')
-	jesterWheel('PILOT_JESTER_OPTION_4', 'Countermeasures Dispensing')
-	jesterWheel('PILOT_JESTER_OPTION_RIGHT', 'Manual > Jester (E)')
-	# Selecting closes the wheel by itself (confirmed in-sim).  Don't hold A afterwards: on a closed wheel that opens it again.
-	jesterWheel('PILOT_JESTER_OPTION_CENTER', 'Select Jester (W)')
+	pushJesterCountermeasures(pushSeqCmd, dt)
 
 	# Sight reticle depression ... 40 mils.  Calibrated in-sim: the knob is linear at about 245 mils full scale, so 40 / 245 = 0.164.
 	pushSeqCmd(dt, 'HUD_AN_ASG_26.HUD_AdjustReticle', 0.164)
@@ -250,10 +265,13 @@ def pushExteriorLights(pushSeqCmd, dt):
 	pushSeqCmd(dt, 'EXTERIOR_LIGHTS.PILOT_EXTERIOR_LIGHTS_PANEL_FUSELAGE_SWITCH', 1) # 0 = DIM, 1 = OFF, 2 = BRT
 	pushSeqCmd(dt, 'EXTERIOR_LIGHTS.PILOT_EXTERIOR_LIGHTS_PANEL_TAIL_SWITCH', 1) # 0 = DIM, 1 = OFF, 2 = BRT
 	pushSeqCmd(dt, 'EXTERIOR_LIGHTS.PILOT_EXTERIOR_LIGHTS_PANEL_WING_SWITCH', 2) # 0 = DIM, 1 = OFF, 2 = BRT
+	# Formation lights ... ON, full brightness, by day and by night (user, 2026-12-11).  Here so the hot start gets it too; the cold starts' combat setup sends the same two commands earlier.
+	pushSeqCmd(dt, 'EXTERIOR_LIGHTS.PILOT_RIGHT_WALL_FORMATION_LIGHTS_MODE_SWITCH', 2) # 0 = down (spring-loaded), 1 = middle, 2 = up (ON)
+	pushSeqCmd(dt, 'EXTERIOR_LIGHTS.PILOT_RIGHT_WALL_FORMATION_LIGHTS_BRIGHTNESS_KNOB', 1)
 	pushSeqCmd(dt, 'EXTERIOR_LIGHTS.PILOT_EXTERIOR_LIGHTS_PANEL_MODE_SWITCH', 0) # Read as 0 in the user's cockpit and in a cold aircraft.  The original script's note has 0 = STEADY, 1 = OFF, 2 = FLASH.
 
 
-# Fork addition: RWR on, LOW ALT mode on, audio volume at maximum (cold starts) or minimum (hot start).  The last step of the cold starts and the hot start.  A generator: use yield from.
+# Fork addition: RWR on, LOW ALT mode on, audio volume at maximum.  The last step of the cold starts and the hot start.  A generator: use yield from.
 # The power and LOW ALT buttons are toggles, so each is pressed only if its lamp is off (the RWR keeps its LOW ALT state across a shutdown).
 # cold says what to assume when a lamp can't be read: everything off after a cold start; otherwise the RWR already on and LOW ALT left alone.
 def pushRwrSetup(pushSeqCmd, helper, dt, cold):
@@ -282,11 +300,15 @@ def pushRwrSetup(pushSeqCmd, helper, dt, cold):
 	elif not lowAlt:
 		press('RWR_INTERFACE.PILOT_RWR_AAA_DEFEAT') # LOW ALT mode ... ON
 
-	# RWR Audio Volume ... maximum after a cold start (user's choice, 2026-12-09); the hot start keeps the earlier minimum.
+	# RWR Audio Volume ... maximum, after cold starts and the hot start alike (user, 2026-12-11).
 	if modernAvionicsRadar():
-		pushSeqCmd(dt, 'MODERN_F4E.RWR_AUDIO_VOLUME', 1.0 if cold else 0.0) # The mod's RWR takes the volume as 0..1
+		pushSeqCmd(dt, 'MODERN_F4E.RWR_AUDIO_VOLUME', 1.0) # The mod's RWR takes the volume as 0..1
 	else:
-		pushSeqCmd(dt, 'RWR_INTERFACE.PILOT_APR_AUDIO_KNOB', int16(1) if cold else 0)
+		pushSeqCmd(dt, 'RWR_INTERFACE.PILOT_APR_AUDIO_KNOB', int16(1))
+
+	# RWR System Test, a quick press so the test tones can be heard at the new volume (user, 2026-12-11: no need to hold it).
+	pushSeqCmd(dt, 'RWR_INTERFACE.PILOT_RWR_LORO', 1) # System Test ... press
+	pushSeqCmd(dt, 'RWR_INTERFACE.PILOT_RWR_LORO', 0) # ... release
 
 
 # Brings a generator on line that stayed off after the engine start (fork addition): with both engines at idle, a generator whose GEN OUT light is still on gets its switch cycled OFF then GEN.
@@ -701,6 +723,7 @@ def ColdStartWithJester(config, vars, helper, *args, **kwargs):
 	# Jester, radar auto-focus on.
 	#pushSeqCmd(dt, 'F-4E/PLT_JESTER_COMMAND_RADAR_AUTO_FOCUS_ON', 'TOGGLE') # FIXME This doesn't work.
 
+	pushModernAvionicsHud(pushSeqCmd, dt)
 	pushExteriorLights(pushSeqCmd, dt)
 	yield from pushRwrSetup(pushSeqCmd, helper, dt, cold=True)
 
@@ -1003,6 +1026,7 @@ def ColdStartNoJester(config, vars, helper, *args, **kwargs):
 	# Jester, radar auto-focus on.
 	#pushSeqCmd(dt, 'F-4E/PLT_JESTER_COMMAND_RADAR_AUTO_FOCUS_ON', 'TOGGLE')
 
+	pushModernAvionicsHud(pushSeqCmd, dt)
 	pushExteriorLights(pushSeqCmd, dt)
 	yield from pushRwrSetup(pushSeqCmd, helper, dt, cold=True)
 
@@ -1164,6 +1188,20 @@ def HotStart(config, vars, helper, *args, **kwargs):
 	# Master Arm
 	pushSeqCmd(dt, 'WEAPONS.WEAPONS_Master_Arm',  1)
 
+	# Fork addition (user, 2026-12-11), the same by day and by night; the two light knobs override the day/night values set at the start of this script.
+	# Interlock ... IN (up), unless the Modern Avionics mod is installed: the mod holds the switch at OUT itself and undoes any other position (user's choice 2026-12-11: leave it OUT then).
+	if not modernAvionicsRadar():
+		pushSeqCmd(dt, 'WEAPONS.WEAPONS_Interlock_Switch', 1) # 0 = OUT, 1 = IN
+	pushSeqCmd(dt, 'WEAPONS.WEAPONS_Gun_Rate', 1) # Gun rate ... LOW.  0 = HIGH, 1 = LOW
+	pushSeqCmd(dt, 'WEAPONS.WEAPONS_Jettison_Selection_Knob', 4) # Selective Jettison knob ... STORES (fully down).  Only pre-selects; PUSH TO JETT is never pressed.
+	pushSeqCmd(dt, 'WEAPONS.WEAPONS_SelectWeapon', 7) # Weapon Selector ... BOMBS
+	pushSeqCmd(dt, 'INTERIOR_LIGHTS.PILOT_COCKPIT_LIGHTS_CONSOLE_BRIGHTNESS_KNOB', int16(0)) # Console lights ... fully down
+	pushSeqCmd(dt, 'INTERIOR_LIGHTS.PILOT_COCKPIT_LIGHTS_INSTRUMENT_PANEL_BRIGHTNESS_KNOB', int16(0.25)) # Instrument panel lights ... 25%
+
+	# Jester drops chaff and flares himself, as after the cold starts.
+	pushJesterCountermeasures(pushSeqCmd, dt)
+
+	pushModernAvionicsHud(pushSeqCmd, dt)
 	pushExteriorLights(pushSeqCmd, dt)
 	yield from pushRwrSetup(pushSeqCmd, helper, dt, cold=False)
 
@@ -1396,9 +1434,17 @@ def Shutdown(config, vars, helper, *args, **kwargs):
 			if after is not None and after > before - 0.05:
 				pushSeqCmd(0, 'scriptSpeech', f'{side} engine is still running. Move the {side.lower()} throttle to off.')
 
+	# Both throttles pulled fully back and held there while the engines are stopped (user, 2026-12-11), so a physical throttle that is forward or being moved can't keep an engine running.
+	# The same held sim command the C-130J cold start uses; on this axis 1.0 is the idle end (the C-130J's ground idle is 0.678) and -1.0 is full power.
+	pushSeqCmd(dt, 'scriptSimCommand', 'iCommandPlaneThrustCommon', 'Throttles to idle and held', value=1.0, hold=True)
+	pushSeqCmd(1.5, '', '', 'Wait for the throttles to reach idle.')
+
 	yield # Send the switches above, then read the RPM.
 	yield from stopEngine('Right')
 	yield from stopEngine('Left')
+
+	# Let go of the throttles again.
+	pushSeqCmd(dt, 'scriptSimCommand', 'iCommandPlaneThrustCommon', release=True)
 
 	# Generators ... OFF
 	pushSeqCmd(dt, 'ELECTRICS.PILOT_R_GEN_SWITCH', 1) # 0 = EXTERNAL, 1 = OFF, 2 = GEN
@@ -1437,7 +1483,7 @@ def Shutdown(config, vars, helper, *args, **kwargs):
 
 	# With the Modern Avionics mod its own radar and RWR controls go back to their cold positions too (the stock commands above don't reach them).
 	if modernAvionicsRadar():
-		for control in ('RADAR_POWER', 'SCREEN_MODE', 'SCREEN_BRIGHTNESS', 'SCREEN_CONTRAST', 'RANGE_CURSOR_BRIGHTNESS', 'OFFSET_CURSOR_BRIGHTNESS', 'RWR_SCREEN_BRIGHTNESS', 'RWR_AUDIO_VOLUME'):
+		for control in ('RADAR_POWER', 'SCREEN_MODE', 'SCREEN_BRIGHTNESS', 'SCREEN_CONTRAST', 'RANGE_CURSOR_BRIGHTNESS', 'OFFSET_CURSOR_BRIGHTNESS', 'GRID_BRIGHTNESS', 'SCALE_BRIGHTNESS', 'RWR_SCREEN_BRIGHTNESS', 'RWR_AUDIO_VOLUME'):
 			pushSeqCmd(dt, f'MODERN_F4E.{control}', 0.0)
 
 	# Enable Jester again.

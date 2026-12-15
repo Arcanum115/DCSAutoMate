@@ -60,6 +60,30 @@
 			"deviceId": 204,
 			"type": "raw"
 		},
+		"MODERN_F4E.GRID_BRIGHTNESS": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: WSO grid brightness, 0..1",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3032,
+			"description": "F-4E Modern Avionics mod: WSO grid brightness, 0..1",
+			"deviceId": 204,
+			"type": "raw"
+		},
+		"MODERN_F4E.SCALE_BRIGHTNESS": {
+			"bindings": [
+				{
+					"name": "F-4E Modern Avionics mod: WSO scale brightness, 0..1",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3033,
+			"description": "F-4E Modern Avionics mod: WSO scale brightness, 0..1",
+			"deviceId": 204,
+			"type": "raw"
+		},
 		"MODERN_F4E.SCREEN_MODE": {
 			"bindings": [
 				{

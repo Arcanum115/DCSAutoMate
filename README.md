@@ -26,18 +26,6 @@ DCSAutoMate can also be used to script any other cockpit commands, such as addin
 
 # How to use this program
 
-**Updating from a legacy version (1.x, which used DCS BIOS)**
-
-1. Delete the `DCS-BIOS` folder from `C:\Users\<username>\Saved Games\DCS\Scripts`.  (Keep it if another program, such as DCS Flightpanels, Helios or a Stream Deck plugin, still uses it.)
-2. Open `Export.lua` in that same folder and remove these two lines:
-
-   ```lua
-   dofile(lfs.writedir()..[[Scripts\DCS-BIOS\BIOS.lua]])
-   dofile(lfs.writedir()..[[Scripts\DCSAutoMateExport.lua]])
-   ```
-
-   You can also delete the old `Scripts\DCSAutoMateExport.lua` file.  DCSAutoMate 2.0 installs its own export script to `Scripts\DCSAutoMate\` and adds its own include line on first run.
-
 **Installation and setup**
 
 1. Download `DCSAutoMate-2.2.0-fork.zip` from this fork's [Releases page](https://github.com/Arcanum115/DCSAutoMate/releases) and extract it to a folder of your choice.  Keep all the files together; the programs look for their data files in their own folder.

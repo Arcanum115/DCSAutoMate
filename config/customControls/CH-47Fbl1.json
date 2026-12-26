@@ -1,0 +1,17 @@
+{
+	"moduleName": "CH-47Fbl1",
+	"controls": {
+		"custom.CDU_RIGHT_ELEMENT_IDS": {
+			"description": "Pilot CDU: every non-empty text element of the page shown, with its name, 'ordinal=name|value;'.  Read by the CH-47F script to see which page is up and whether RWR, CMWS and the EGIs are on",
+			"customRead": {"parser": "ordinalIdDump", "indicationId": 1, "first": 1, "last": 200, "maxLength": 8000}
+		},
+		"custom.CDU_LEFT_ELEMENT_IDS": {
+			"description": "Copilot CDU: every non-empty text element of the page shown, with its name, 'ordinal=name|value;'",
+			"customRead": {"parser": "ordinalIdDump", "indicationId": 0, "first": 1, "last": 200, "maxLength": 8000}
+		},
+		"custom.MFD_COPILOT_INBOARD_ELEMENT_IDS": {
+			"description": "Copilot inboard MFD: every non-empty text element of the page shown, with its name, 'ordinal=name|value;'.  Read by the CH-47F script for engine NG and rotor NR on the POWER TRAIN page",
+			"customRead": {"parser": "ordinalIdDump", "indicationId": 7, "first": 1, "last": 400, "maxLength": 16000}
+		}
+	}
+}

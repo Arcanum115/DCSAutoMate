@@ -200,12 +200,36 @@ local function safeCall(fn, ...)
 	end
 end
 
+-- Fork addition (2026-12-21): a table keyed by a few large numbers (LoGetWorldObjects is keyed by object id, in the millions) would be
+-- written by JSON:encode as an array padded with a null for every missing index, millions of them, stalling the sim for many seconds.
+-- Such a table is sent as an object with the ids as text keys instead.  Dense arrays and string-keyed tables are returned unchanged.
+local function sparseToObject(t)
+	local count, maxKey = 0, 0
+	for k in pairs(t) do
+		if type(k) ~= "number" then
+			return t
+		end
+		count = count + 1
+		if k > maxKey then
+			maxKey = k
+		end
+	end
+	if count == 0 or maxKey <= count * 2 then
+		return t
+	end
+	local out = {}
+	for k, v in pairs(t) do
+		out[tostring(k)] = v
+	end
+	return out
+end
+
 -- Encode a value as a simple JSON-ish string for responses.
 local function encodeValue(val)
 	if val == nil then
 		return "null"
 	elseif type(val) == "table" then
-		return JSON:encode(val)
+		return JSON:encode(sparseToObject(val))
 	elseif type(val) == "string" then
 		return JSON:encode(val)
 	else

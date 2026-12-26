@@ -1,6 +1,37 @@
 import math
 import re
 
+# BSC CRATES (2026-12-22, asked for by the user): the crates of the BSC servers' menu F10 > Logistics > Crates, as (name, Supplies it costs the zone, keys from Crates down).  See BscCrates.
+# From the menu recorded in the user's own BSC Syria tracks (C-130J), the same in every recording.
+BSC_CRATES = {
+	'supply500': ('Supply Crate', 500, (1, 1)),
+	'supply1000': ('Supply Crate', 1000, (1, 2)),
+	'supply2000': ('Supply Crate', 2000, (1, 3)),
+	'supply10000': ('Supply Container', 10000, (1, 4)),
+	'spareParts': ('FARP Spare Parts', 1000, (1, 5, 1)),
+	'fuelCrate': ('FARP Fuel Crate', 1000, (1, 5, 2)),
+	'munitions': ('FARP Munitions Crate', 1000, (1, 5, 3)),
+	'landingPad': ('FARP Landing pad', 2000, (2, 1)),
+	'radar': ('FARP Radar', 2000, (2, 2)),
+	'ammoCache': ('FARP Ammo Cache', 500, (2, 3)),
+	'fuelCache': ('FARP Fuel Cache', 500, (2, 4)),
+	'hospital': ('FARP Field hospital', 1000, (2, 5)),
+	'command': ('FARP Command center', 1500, (2, 6)),
+	'generator': ('FARP Generator', 2000, (2, 7)),
+	'satellite': ('FARP Satellite Uplink', 1000, (2, 8)),
+	'forkLift': ('FARP Fork Lift', 500, (2, 9)),
+	'hawk': ('SAM Hawk Site', 3000, (3, 1)),
+	'irist': ('SAM IRIS-T Site', 4000, (3, 2)),
+	'nasams': ('SAM NASAMS Site', 2000, (3, 3)),
+	'rapier': ('SAM Rapier Site', 1000, (3, 4)),
+	'patriot': ('SAM Patriot Site', 5000, (3, 5)),
+	'roland': ('SAM Roland Site', 750, (3, 6)),
+	'construction': ('SAM Construction Parts', 500, (3, 7)),
+}
+BSC_CRATE_OPTIONS = {crate: f'{name} ({cost})' for crate, (name, cost, keys) in BSC_CRATES.items()}
+BSC_CRATE_COUNTS = {str(count): str(count) for count in range(1, 11)}
+
+
 # Return a Dictionary of script data.  The 'scripts' key is a list of scripts that users will be selecting from.  Each script has an associated 'function', which is the name of the function in this file that will be called to generate the command sequence, and a dictionary of 'vars' that the user will be prompted to choose from before running the script, and will be passed into the sequence generating function.
 def getScriptData():
 	return {
@@ -31,6 +62,13 @@ def getScriptData():
 							'turnOff': 'Turn off at the end',
 						},
 					},
+					'externalTanks': {
+						'label': 'External Tanks (only with tanks fitted)',
+						'options': {
+							'leaveOff': 'Leave transfer off',
+							'toMains': 'Transfer to main tanks',
+						},
+					},
 				},
 			},
 			{
@@ -49,6 +87,13 @@ def getScriptData():
 						'options': {
 							'leaveOn': 'Leave on at the end',
 							'turnOff': 'Turn off at the end',
+						},
+					},
+					'externalTanks': {
+						'label': 'External Tanks (only with tanks fitted)',
+						'options': {
+							'leaveOff': 'Leave transfer off',
+							'toMains': 'Transfer to main tanks',
 						},
 					},
 				},
@@ -142,10 +187,18 @@ def getScriptData():
 					'dropAlt': {'label': 'DROP ALTITUDE (min)', 'type': 'text', 'default': ''},
 					'minDropHeight': {'label': 'MIN DROP HT (CNI)', 'type': 'text', 'default': ''},
 					'dzElev': {'label': 'DZ ELEV (PI elev)', 'type': 'text', 'default': ''},
-					# CARP INIT 3/5: the weather.  Blank: the temperatures from the aircraft's SAT, the altimeter from the mission's QNH.  The winds are always entered as none (see CARP_NO_WIND).
+					# CARP INIT 3/5: the weather.  Blank: the temperatures from the aircraft's SAT, the altimeter from the mission's QNH.  The winds come from DCS (see WINDS below).
 					'altTemp': {'label': 'ALT TEMP C (SAT)', 'type': 'text', 'default': ''},
 					'sfcTemp': {'label': 'SFC TEMP C (SAT)', 'type': 'text', 'default': ''},
 					'altimeter': {'label': 'ALTIMETER (QNH)', 'type': 'text', 'default': ''},
+					# Mission wind (asked for by the user, 2026-12-22): see carpFallWinds.  No wind is the still air drop this script always made before.
+					'wind': {
+						'label': 'WINDS',
+						'options': {
+							'mission': 'Mission wind (from DCS)',
+							'none': 'No wind (still air)',
+						},
+					},
 					'release': {
 						'label': 'COMPUTER DROP',
 						'options': {
@@ -175,6 +228,39 @@ def getScriptData():
 			#		},
 			#	},
 			#},
+			# BSC JAMMER (2026-12-22): see BscJammer.
+			{
+				'name': 'BSC Jammer ON/OFF',
+				'function': 'BscJammer',
+				'vars': {
+					'action': {
+						'label': 'Jammer',
+						'options': {
+							'on': 'ON (XMIT)',
+							'off': 'OFF',
+							'leave': 'Change settings only',
+						},
+					},
+					'power': {'label': 'Power', 'options': {'leave': 'Leave as is', 'low': 'LOW', 'norm': 'NORM', 'high': 'HIGH'}},
+					'targets': {'label': 'Max Targets', 'options': {'leave': 'Leave as is', '2': '2', '4': '4', '6': '6', '9': '9', '12': '12'}},
+					'direction': {'label': 'Direction', 'options': {'leave': 'Leave as is', 'auto': 'AUTO', 'forward': 'FORWARD', 'left': 'LEFT', 'right': 'RIGHT', 'aft': 'AFT'}},
+					# Which key EWS Jammer is on under F10 Other: it moves when the server shows more or fewer menus above it.
+					'ewsKey': {'label': 'EWS Jammer is on', 'options': {'7': 'F7', '6': 'F6', '8': 'F8'}},
+				},
+			},
+			# BSC CRATES (2026-12-22): see BscCrates.
+			{
+				'name': 'BSC Crates',
+				'function': 'BscCrates',
+				'vars': {
+					'crate1': {'label': 'Crate', 'options': dict(BSC_CRATE_OPTIONS)},
+					'count1': {'label': 'How many', 'options': dict(BSC_CRATE_COUNTS)},
+					'crate2': {'label': '2nd crate', 'options': {'none': '(none)', **BSC_CRATE_OPTIONS}},
+					'count2': {'label': 'How many of the 2nd', 'options': dict(BSC_CRATE_COUNTS)},
+					'crate3': {'label': '3rd crate', 'options': {'none': '(none)', **BSC_CRATE_OPTIONS}},
+					'count3': {'label': 'How many of the 3rd', 'options': dict(BSC_CRATE_COUNTS)},
+				},
+			},
 		],
 	}
 
@@ -524,11 +610,52 @@ def ColdStart(config, vars, helper, *args, **kwargs):
 		pushSeqCmd(dt, 'ENGINE_APU_CTRL.ext_elec', 1) # External Power/APU switch ... OFF, 0 = EXT PWR, 1 = OFF, 2 = APU
 		pushSeqCmd(dt, 'ENGINE_APU_CTRL.apu_selector', -1) # APU start switch ... RUN -> STOP
 
+	pushHorsepowerReference(pushSeqCmd, dt)
+	pushExternalTankTransfer(pushSeqCmd, dt, vars)
+
 	# Parking brake is left set.
 	pushSeqCmd(dt, 'MECH_INTERFACE.flap_axis', 0.5) # Flap Control Lever ... 50 percent (0 = up, 1 = 100 percent)
 	pushSeqCmd(dt, 'scriptSpeech', 'Startup complete. Hold brakes and release parking brake when ready to taxi.')
 
 	return seq
+
+
+# Fork addition: external wing tanks feeding the main tanks, as an option on Cold Start and Hot Start.
+# The transfer selectors have three positions.  Position 1 is OFF (recorded from a cold aircraft, see COLD_COCKPIT below).  The manual (Fuel Control
+# Panel, item 6) gives the other two as FROM (pump sends the tank's fuel to the wing manifold) and TO (the tank takes fuel from the manifold), but
+# neither the manual nor the module's files say which end of the switch is which, so the two numbers below are still to be confirmed in the cockpit:
+# with the option run, the arrows on the two outer (external tank) switches must point away from their tanks and the four main tank arrows into theirs.
+# If they are the other way round, swap the two numbers.
+FUEL_TRANSFER_FROM = 0
+FUEL_TRANSFER_TO = 2
+
+# Fork addition: horsepower reference bug to 5000 once the engines are running (Cold Start and Hot Start).
+# Reference Select Switch positions, left to right on the panel: HP, RAD ALT, IAS, FPA, MINS.  IAS is position 2 (read from the game with the switch
+# on IAS, and it is where a cold aircraft has it); HP as position 0 follows from the panel order and is still to be confirmed in the cockpit.
+REF_SELECT_HP = 0
+REF_SELECT_IAS = 2
+# The REF SET knob is a free-turning knob: each command is one turn step to the right.  The horsepower reference moves in steps of 50 and stops at 5000,
+# so sending more steps than the 100 needed from zero does no harm.  Raise the count if it ever stops short of 5000.
+REF_SET_STEPS_TO_MAX_HP = 120
+
+def pushHorsepowerReference(pushSeqCmd, dt):
+	"""Pilot REF panel: select HP, turn the REF SET knob right up to 5000, then put the selector back on IAS."""
+	pushSeqCmd(dt, 'PILOT_REF_MODE_PANEL.ref_select', REF_SELECT_HP) # Pilot Reference Select Switch ... HP
+	for _ in range(REF_SET_STEPS_TO_MAX_HP):
+		pushSeqCmd(0.03, 'PILOT_REF_MODE_PANEL.ref_set', 1) # Pilot Reference Set Knob ... one step right
+	pushSeqCmd(dt, 'PILOT_REF_MODE_PANEL.ref_select', REF_SELECT_IAS) # Pilot Reference Select Switch ... back to IAS
+
+
+def pushExternalTankTransfer(pushSeqCmd, dt, vars):
+	"""External tanks to FROM and main tanks to TO when the pilot asked for it; nothing otherwise.  Run it with the engines and generators on line."""
+	if vars.get('externalTanks') != 'toMains':
+		return
+	for tank in (1, 2):
+		pushSeqCmd(dt, f'FUEL_SYSTEM.transfer_ext_{tank}', FUEL_TRANSFER_FROM) # External tank transfer pump ... FROM
+	for tank in (1, 2, 3, 4):
+		pushSeqCmd(dt, f'FUEL_SYSTEM.transfer_main_{tank}', FUEL_TRANSFER_TO) # Main tank transfer selector ... TO (its fill valve opens)
+	# The manual's corrective action for the L/R EXT TK EMPTY advisory is the transfer switch to OFF, and nothing here does that later.
+	pushSeqCmd(dt, 'scriptSpeech', 'External tanks are feeding the main tanks. Set the transfer switches to off when the external tanks are empty.')
 
 
 ###############################################################################
@@ -579,6 +706,8 @@ def HotStart(config, vars, helper, *args, **kwargs):
 		pushSeqCmd(dt, 'ENGINE_APU_CTRL.apu_selector', -1) # APU start switch ... RUN -> STOP
 
 	pushSeqCmd(dt, 'MECH_INTERFACE.flap_axis', 0.5) # Flap Control Lever ... 50 percent (0 = up, 1 = 100 percent)
+	pushHorsepowerReference(pushSeqCmd, dt)
+	pushExternalTankTransfer(pushSeqCmd, dt, vars)
 
 	return seq
 
@@ -1238,7 +1367,7 @@ def MoabDrop(config, vars, helper, *args, **kwargs):
 # Nothing here is made up.  Every input is one entry of CARP INIT 1/5 to 4/5 as the user manual's CNI-MU chapter describes it, under the name the CNI gives it, and a blank one leaves the CNI as it is.
 # What is filled in automatically is what the manual defines and DCS can supply:
 #   RUN IN CRS          the magnetic course from the Run In From waypoint to the PI waypoint
-#   ALT W/V, SFC W/V    always no wind, with WINDS on CARP PROG set to ENT: DCS does not blow a dropped load about yet, so the release point is the still air one (see CARP_NO_WIND)
+#   ALT W/V, SFC W/V    the mission's wind over the PI, averaged over the heights the load falls through (see carpFallWinds), or no wind if WINDS says so; WINDS on CARP PROG is set to ENT either way
 #   ALT TEMP, SFC TEMP  "the air temperature at the drop altitude" and "at the PI": the SAT on PROGRESS 2/4, taken to those heights by the standard 1.98 deg C per 1,000 ft
 #   ALTIMETER SETTING   "the barometer setting at the PI": the mission's QNH
 #   DZ ELEV             the PI waypoint's elevation, which CARP INIT 4/5 shows as PI ELEVATION
@@ -1392,13 +1521,13 @@ def carpAdvisory(elements):
 	return next((value for value in reversed(values[-2:]) if value in CARP_ADVISORIES), None)
 
 
-# Wind does not act on an airdropped load in DCS yet (reported by the user, 2026-11-30), so a release point worked out with the mission's wind sends the load wide by the whole wind drift.
-# CARP Airdrop therefore enters no wind at both heights and makes the CNI use the entered winds, not the ones it senses.
+# The user reported on 2026-11-30 that wind did not act on an airdropped load in DCS, and on 2026-12-22 asked for the wind to be used.  The WINDS choice of the script has both:
+# if loads land wide by the wind drift with the mission wind and on the PI without it, DCS still doesn't blow them about.
+# Either way the CNI is made to use the entered winds, not the ones it senses at the aircraft.
 CARP_NO_WIND = '360/00'
-# Entered before CARP_NO_WIND to find out whether CARP PROG has WINDS at ENT or SEN: swapping this for no wind moves the release point only when the entered winds are in use.
-CARP_PROBE_WIND = '360/30'
+CARP_PROBE_KNOTS = 30 # strength of the probe wind (see carpProbeWind)
+CARP_WIND_SAMPLES = 9 # heights between the PI and the drop altitude at which the wind is read
 
-# The four wind functions below are not used while the load ignores the wind.  They are kept, with what was found in game, for when it no longer does.
 def windEntry(windVector):
 	"""A CNI wind entry 'DDD/SS' (true direction the wind comes from, knots) from a DCS wind vector.
 
@@ -1418,6 +1547,8 @@ def carpWindAsEntered(wind):
 	entered as 107/20 the CNI put the release point 3,568 yd LONG of the PI, entered as 287/20 it put it 4,262 yd SHORT, and with no wind 351 yd short.
 	So the CARP pages take the direction as where the wind blows to, though the CNI shows its own sensed wind, like the manual, by where it comes from.
 	"""
+	if wind == CARP_NO_WIND:
+		return wind
 	match = re.fullmatch(r'(\d{1,3})/(\d{1,3})', wind)
 	return f'{(int(match[1]) + 179) % 360 + 1:03d}/{match[2]}' if match else wind
 
@@ -1430,21 +1561,45 @@ def tailwindKnots(winds, trueCourse):
 	return sum(-int(part[2]) * math.cos(math.radians(int(part[1]) - trueCourse)) for part in parts) / len(parts)
 
 
-def carpWinds(helper, piPosition, dropAltitudeFeet):
-	"""(ALT W/V, SFC W/V) as DCS wind vectors, as the manual defines the two: the wind over the PI at the drop altitude (ft above sea level), and the wind at the PI (10 m above its ground).
+def carpFallWinds(helper, piPosition, piElevationFeet, dropAltitudeFeet):
+	"""(ALT W/V, SFC W/V) as 'DDD/SS' the wind comes from, for a load falling from the drop altitude to the PI (both ft above sea level).  None if DCS doesn't give the wind.
 
-	Either is None when DCS can't give it: no drop altitude, or an export script from before these calls existed.
+	The CNI drifts the load with the average of the two entries.  The real wind can change with height in other ways than evenly between them, and under its chutes the load spends about
+	the same time at every height, so the wind is read at evenly spaced heights over the PI.  ALT W/V is the wind at the drop altitude;
+	SFC W/V is what makes the average of the two entries the average of all the heights, so it is not always the wind on the ground.
 	"""
 	latitude, longitude = piPosition
 	world = helper.read(f'telemetry/LoGeoCoordinatesToLoCoordinates({longitude:.6f},{latitude:.6f})', default=None)
 	if not isinstance(world, dict):
-		return None, None
-	x, z = world['x'], world['z']
-	surface = helper.read(f'telemetry/LoGetWindAtPoint({x:.1f},10,{z:.1f},true)', default=None) # 10 m radar altitude
-	aloft = None
-	if dropAltitudeFeet is not None:
-		aloft = helper.read(f'telemetry/LoGetWindAtPoint({x:.1f},{dropAltitudeFeet * 0.3048:.1f},{z:.1f},false)', default=None)
-	return aloft if isinstance(aloft, list) else None, surface if isinstance(surface, list) else None
+		return None
+	winds = []
+	bottom, top = piElevationFeet * 0.3048 + 10, dropAltitudeFeet * 0.3048
+	for step in range(CARP_WIND_SAMPLES):
+		height = bottom + (top - bottom) * step / (CARP_WIND_SAMPLES - 1)
+		call = f"telemetry/LoGetWindAtPoint({world['x']:.1f},{height:.1f},{world['z']:.1f},false)"
+		wind = helper.read(call, default=None)
+		if wind is None:
+			wind = helper.read(call, default=None) # DCS now and then misses a query, so ask twice
+		if not isinstance(wind, list) or len(wind) < 3:
+			return None
+		winds.append(wind)
+	aloft = winds[-1]
+	surface = [2 * sum(wind[axis] for wind in winds) / len(winds) - aloft[axis] for axis in range(3)]
+	return windEntry(aloft), windEntry(surface)
+
+
+def carpProbeWind(winds):
+	"""A wind entered before the real ones to find out whether CARP PROG has WINDS at ENT or SEN: swapping it for them moves the release point only when the entered winds are in use.
+
+	It blows against the first of the real winds, so it is never the same as them.
+	"""
+	return f'{(int(winds[0][:3]) + 179) % 360 + 1:03d}/{CARP_PROBE_KNOTS}'
+
+
+def releaseShortYards(releasePoint):
+	"""How far short of the PI a CARP PROG release point is, in yd: '351SH/...' -> 351, '3568LG/...' -> -3568."""
+	match = re.match(r'(\d+)(SH|LG)', releasePoint or '')
+	return None if match is None else int(match[1]) * (1 if match[2] == 'SH' else -1)
 
 
 def progressSat(elements):
@@ -1537,6 +1692,8 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 		raise ValueError('Run In From and PI Waypoint are the same waypoint, so there is no run in course between them.')
 	chute = chosenVar(vars, 'chute')
 	releaseSys = chosenVar(vars, 'releaseSys')
+	useWind = vars.get('wind') != 'none'
+	course = None # degrees true, once the run in is known
 	if releaseSys and releaseSys not in CARP_CDS_RELEASES:
 		raise ValueError(f'RELEASE SYS must be one of {", ".join(CARP_CDS_RELEASES)}.')
 	try:
@@ -1755,9 +1912,20 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 			pushSeqCmd(0, '', '', f"Mission QNH from DCS: {entries['ALTIMETER SETTING']} inHg ({qnh['mb']:.0f} mb)")
 		else:
 			pushSeqCmd(0, '', '', 'DCS did not give the mission QNH: the altimeter setting on CARP INIT 3/5 is left as it is.')
-	# The winds: the probe wind for now, replaced by no wind once CARP PROG has shown a release point with it (see CARP_NO_WIND and further down).
+	# The winds, as the direction they come from.  They are read now but the probe wind goes in first (see carpProbeWind); the real ones follow once CARP PROG has shown a release point with it.
+	winds, windProblem = (CARP_NO_WIND, CARP_NO_WIND), None
+	if useWind:
+		measured = None
+		if dropAltitudeFeet is not None and piElevationFeet is not None:
+			measured = carpFallWinds(helper, piPosition, piElevationFeet, dropAltitudeFeet)
+		if measured is None:
+			windProblem = 'The mission wind could not be read, so the drop is set up for still air.'
+		else:
+			winds = measured
+			pushSeqCmd(0, '', '', f'Wind over the PI (coming from): ALT W/V {winds[0]}, SFC W/V {winds[1]} for the average down to the ground')
+	probeWind = carpProbeWind(winds)
 	for field in ('ALT W/V', 'SFC W/V'):
-		entries[field] = CARP_PROBE_WIND
+		entries[field] = carpWindAsEntered(probeWind)
 	if sat is not None and aircraftFeet is not None:
 		if not entries['ALT TEMP'] and dropAltitudeFeet is not None:
 			entries['ALT TEMP'] = str(temperatureAt(dropAltitudeFeet, sat, aircraftFeet))
@@ -1781,6 +1949,8 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 		advisories.add(carpAdvisory(elements))
 	missing = [field for page in sorted(empty) for field in empty[page]]
 	problems = [CARP_ADVISORIES[advisory] for advisory in sorted(advisories - {None})]
+	if windProblem:
+		problems.append(windProblem)
 	if missing:
 		pushSeqCmd(0, '', '', f"CARP INIT still has empty entries: {', '.join(missing)}")
 		problems.insert(0, f"The CARP is not complete. Still empty: {', '.join(missing)}. No green light until they are entered.")
@@ -1793,8 +1963,8 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 			raise RuntimeError('EXEC did not activate the CARP: the CNI still shows it as a modification.')
 
 	# CARP PROG 1/2 shows where the CNI has put the release point, short (SH) or long (LG) of the PI, and L2 there switches WINDS between SEN (sensed) and ENT (entered).
-	# The release point has to be the still air one (see CARP_NO_WIND), which takes no wind entered and WINDS at ENT.  Which of the two WINDS is at is told by what the release point does
-	# when the probe wind is swapped for no wind: it moves only if the entered winds are in use.
+	# The release point has to come from the winds entered, so WINDS has to be at ENT.  Which of the two it is at is told by what the release point does
+	# when the probe wind is swapped for the real ones: it moves only if the entered winds are in use.
 	def releasePoint(prog):
 		placed = re.search(r'\d+(?:SH|LG)/\w*', ';'.join(prog[ordinal] for ordinal in sorted(prog)))
 		return placed[0] if placed else None
@@ -1807,30 +1977,36 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 	pilot.press('NEXT', 'NEXT ... CARP INIT 2/5')
 	pilot.press('NEXT', 'NEXT ... CARP INIT 3/5')
 	yield from showing(3)
-	for field in ('ALT W/V', 'SFC W/V'):
-		entries[field] = CARP_NO_WIND
+	for field, wind in zip(('ALT W/V', 'SFC W/V'), winds):
+		entries[field] = carpWindAsEntered(wind)
 		yield from enter(field)
 	elements = yield from showing(3)
 	if carpInitPage(elements)[0].startswith('MOD'):
-		pilot.press('EXEC', 'EXEC ... activate the still air winds')
+		pilot.press('EXEC', 'EXEC ... activate the winds')
 		shown = carpInitPage((yield from pilot.read()))
 		if shown and shown[0].startswith('MOD'):
-			raise RuntimeError(f'EXEC did not activate the change of the CARP winds to none: CARP INIT 3/5 may still hold the probe wind {CARP_PROBE_WIND}.')
+			raise RuntimeError(f'EXEC did not activate the CARP winds: CARP INIT 3/5 may still hold the probe wind {carpWindAsEntered(probeWind)}.')
 	pilot.press('SELECT_12', 'CARP INIT R6 ... CARP PROG>')
 	prog = yield from pilot.read(0.6)
-	stillAir = releasePoint(prog)
-	if withProbe is None or stillAir is None:
+	withWinds = releasePoint(prog)
+	if withProbe is None or withWinds is None:
 		if not missing:
 			problems.append('CARP PROG shows no release point. Check that winds is set to entered there.')
-	elif stillAir == withProbe:
-		# Taking the entered wind away changed nothing: the CNI is working from its sensed wind.
+	elif withWinds == withProbe:
+		# Changing the entered wind changed nothing: the CNI is working from its sensed wind.
 		pilot.press('SELECT_2', 'CARP PROG L2 ... WINDS to ENT')
 		prog = yield from pilot.read(0.6)
 		if any(value.startswith('MOD') for value in prog.values()):
 			pilot.press('EXEC', 'EXEC ... activate the change')
-		pushSeqCmd(0, '', '', f"CARP PROG: WINDS switched to ENT.  Release point {withProbe} with the sensed wind, {releasePoint(prog) or 'not shown'} in still air")
+		withWinds = releasePoint(prog)
+		pushSeqCmd(0, '', '', f"CARP PROG: WINDS switched to ENT.  Release point {withProbe} with the sensed wind, {withWinds or 'not shown'} with ALT W/V {winds[0]}, SFC W/V {winds[1]}")
 	else:
-		pushSeqCmd(0, '', '', f'CARP PROG: WINDS already at ENT.  Release point {stillAir} in still air ({withProbe} with the probe wind {CARP_PROBE_WIND})')
+		pushSeqCmd(0, '', '', f'CARP PROG: WINDS already at ENT.  Release point {withWinds} with ALT W/V {winds[0]}, SFC W/V {winds[1]} ({withProbe} with the probe wind {probeWind})')
+		# A wind from behind carries the load on, so its release point has to be further short of the PI than with a probe wind that carries it on less, and the other way round.
+		tailwind = tailwindKnots(winds, course) - tailwindKnots([probeWind], course) if course is not None else 0
+		shorts = releaseShortYards(withWinds), releaseShortYards(withProbe)
+		if abs(tailwind) >= 5 and None not in shorts and (shorts[0] > shorts[1]) != (tailwind > 0):
+			problems.append('The C N I moved the release point the wrong way for the wind. Do not trust this drop.')
 
 	if vars.get('release') != 'auto':
 		pushSeqCmd(dt, 'scriptSpeech', ' '.join(problems) or 'CARP set up. Check the CARP pages, then run the drop checklist.')
@@ -1876,8 +2052,8 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 			continue
 		if message != 'red' and rampOpenedAt is None:
 			pushSeqCmd(0, 'MECH_INTERFACE.ramp_ctrl', 2, 'RAMP/DOOR switch ... hold OPEN') # 0 = CLOSE, 1 = OFF, 2 = OPEN
-			# The load leaves by its own weight once the green light unlocks it: the checklist's note is "CDS are dropped at 7.0 FPA with flaps almost up".
-			pushSeqCmd(0, 'scriptSpeech', ('Slowdown. ' if message == 'slowdown' else '') + 'Opening ramp and door. Hold about seven degrees nose up at drop speed, flaps almost up.')
+			# The load leaves by its own weight once the green light unlocks it: the checklist's note is "CDS are dropped at 7.0 FPA with flaps almost up".  Seen in game (2026-12-22): at 4 deg pitch the crates stayed in the bay, at about 14 deg they rolled out.
+			pushSeqCmd(0, 'scriptSpeech', ('Slowdown. ' if message == 'slowdown' else '') + 'Opening ramp and door. At the green light climb with the flight path marker seven degrees up, flaps almost up, until the load is out.')
 			rampOpenedAt = modelTime
 		elif message == 'green':
 			pushSeqCmd(0, 'scriptSpeech', 'Green light.' if modelTime - rampOpenedAt >= CARP_RAMP_TRAVEL else 'Green light. Ramp and door were still opening.')
@@ -1901,5 +2077,84 @@ def CarpAirdrop(config, vars, helper, *args, **kwargs):
 	pushSeqCmd(dt, 'HYDRAULICS.aux_pump', 0) # AUX PUMP switch ... OFF
 	pushSeqCmd(dt, 'PLANE_ATM.cmd_3012', 2) # Pressurization Mode knob ... AUTO
 	pushSeqCmd(dt, 'scriptSpeech', 'Ramp and door closed. Airdrop complete. Confirm the drop on CARP PROG page two.')
+
+	return seq
+
+
+###############################################################################
+###############################################################################
+# BSC JAMMER (2026-12-22, asked for by the user).  Works the jammer of the BSC servers' EWS script with their own radio menu.  The same code is in C-130J.py and EA-18G.py.
+# It only presses menu items the server offers: the EA-18G gets the EWS Jammer menu when it spawns, the C-130J once its EWS kit is fitted by hand (F10 > Mission Equipment > Arm EWS jammer).
+# The menu layout is from the user's screenshots of a C-130J on BSC Syria.  Keys from EWS Jammer down:
+BSC_JAMMER_KEYS = {
+	'power': {'low': (2, 2, 1), 'norm': (2, 2, 2), 'high': (2, 2, 3)}, # PRIORITIES > POWER
+	'targets': {'2': (2, 4, 1), '4': (2, 4, 2), '6': (2, 4, 3), '9': (2, 4, 4), '12': (2, 4, 5)}, # PRIORITIES > MAX TARGETS
+	'direction': {'auto': (2, 5, 1), 'forward': (2, 5, 2), 'left': (2, 5, 3), 'right': (2, 5, 4), 'aft': (2, 5, 5)}, # PRIORITIES > DIRECTION BIAS
+	'action': {'on': (1, 1), 'off': (1, 2)}, # JMRS > XMIT, OFF
+}
+
+
+def BscJammer(config, vars, helper, *args, **kwargs):
+	seq = []
+	dt = 0.3
+
+	pushSeqCmd = helper.makePushSeqCmd(seq)
+
+	action = vars.get('action')
+	ewsKey = int(vars.get('ewsKey') or 7)
+	pushSeqCmd(0, '', '', 'Running BSC Jammer sequence')
+
+	done = []
+	# OFF goes first so it is quick; ON goes last, once the settings are in.
+	for setting in (('action', 'power', 'targets', 'direction') if action == 'off' else ('power', 'targets', 'direction', 'action')):
+		choice = vars.get(setting) or 'leave'
+		keys = BSC_JAMMER_KEYS[setting].get(choice)
+		if keys is None:
+			continue
+		# The menu closes after every item picked, so it is opened again for each one.  F12 first closes a menu left open, which the toggle would otherwise close instead of open.
+		pushSeqCmd(dt, 'scriptSimCommand', 'ICommandMenuItem12') # F12 Exit
+		pushSeqCmd(dt, 'scriptSimCommand', 'iCommandToggleCommandMenu', f'BSC jammer {setting} {choice.upper()} ... open radio menu') # Communication menu, the \\ key
+		for key in (10, ewsKey, *keys):
+			pushSeqCmd(dt, 'scriptSimCommand', f'ICommandMenuItem{key}')
+		done.append({'action': f'jammer {choice}', 'power': f'power {choice}', 'targets': f'{choice} targets', 'direction': f'direction {choice}'}[setting])
+
+	pushSeqCmd(dt, 'scriptSpeech', f'{", ".join(done).capitalize()} selected. Check jammer status.' if done else 'Nothing to change. Pick a jammer setting first.')
+
+	return seq
+
+
+###############################################################################
+###############################################################################
+# BSC CRATES (2026-12-22, asked for by the user).  Spawns crates on the BSC servers with their own radio menu, F10 > F3 Logistics > F1 Crates, one menu pick per crate (see BscJammer for how the menu is worked).
+# On the ground only: without the Logistics menu F3 is Command & Control, where a pick can spend CMD tokens.  Loading the crates is left to the C-130J's own tablet.
+def BscCrates(config, vars, helper, *args, **kwargs):
+	seq = []
+	dt = 0.3
+
+	pushSeqCmd = helper.makePushSeqCmd(seq)
+
+	crates = [] # one entry per crate
+	for number in ('1', '2', '3'):
+		crate = vars.get('crate' + number)
+		if crate in BSC_CRATES:
+			crates += [BSC_CRATES[crate]] * int(vars.get('count' + number) or 1)
+	if not crates:
+		pushSeqCmd(0, 'scriptSpeech', 'No crate selected.')
+		return seq
+
+	height = helper.read('telemetry/LoGetAltitudeAboveGroundLevel', default=None) # m
+	if height is None or height > 15:
+		pushSeqCmd(0, 'scriptSpeech', 'Crates not spawned. ' + ('D C S did not report the height.' if height is None else 'Land in a friendly zone first.'))
+		return seq
+
+	total = sum(cost for name, cost, keys in crates)
+	pushSeqCmd(0, 'scriptSpeech', f'Spawning {len(crates)} crate{"" if len(crates) == 1 else "s"} for {total} supplies.')
+	for number, (name, cost, keys) in enumerate(crates, 1):
+		pushSeqCmd(dt, 'scriptSimCommand', 'ICommandMenuItem12') # F12 Exit
+		pushSeqCmd(dt, 'scriptSimCommand', 'iCommandToggleCommandMenu', f'Crate {number} of {len(crates)}: {name} ({cost})') # Communication menu
+		for key in (10, 3, 1, *keys):
+			pushSeqCmd(dt, 'scriptSimCommand', f'ICommandMenuItem{key}')
+		pushSeqCmd(2, '', '', '') # let the server place it before the next one
+	pushSeqCmd(0, 'scriptSpeech', 'Crates requested. Load them with the tablet.')
 
 	return seq

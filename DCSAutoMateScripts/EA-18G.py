@@ -175,6 +175,26 @@ def getScriptData():
 			#		},
 			#	},
 			#},
+			# BSC JAMMER (2026-12-22): see BscJammer.
+			{
+				'name': 'BSC Jammer ON/OFF',
+				'function': 'BscJammer',
+				'vars': {
+					'action': {
+						'label': 'Jammer',
+						'options': {
+							'on': 'ON (XMIT)',
+							'off': 'OFF',
+							'leave': 'Change settings only',
+						},
+					},
+					'power': {'label': 'Power', 'options': {'leave': 'Leave as is', 'low': 'LOW', 'norm': 'NORM', 'high': 'HIGH'}},
+					'targets': {'label': 'Max Targets', 'options': {'leave': 'Leave as is', '2': '2', '4': '4', '6': '6', '9': '9', '12': '12'}},
+					'direction': {'label': 'Direction', 'options': {'leave': 'Leave as is', 'auto': 'AUTO', 'forward': 'FORWARD', 'left': 'LEFT', 'right': 'RIGHT', 'aft': 'AFT'}},
+					# Which key EWS Jammer is on under F10 Other: it moves when the server shows more or fewer menus above it.
+					'ewsKey': {'label': 'EWS Jammer is on', 'options': {'6': 'F6', '7': 'F7', '8': 'F8'}},
+				},
+			},
 		],
 	}
 
@@ -1325,5 +1345,47 @@ def LoadScratchpad(config, vars, helper, *args, **kwargs):
 		# If we're not on the last waypoint, increment to the next waypoint.
 		if waypointIndex != waypointCount - 1:
 			pressMfdButton(mfd, 'R2') # Up arrow
+
+	return seq
+
+
+###############################################################################
+###############################################################################
+# BSC JAMMER (2026-12-22, asked for by the user).  Works the jammer of the BSC servers' EWS script with their own radio menu.  The same code is in C-130J.py and EA-18G.py.
+# It only presses menu items the server offers: the EA-18G gets the EWS Jammer menu when it spawns, the C-130J once its EWS kit is fitted by hand (F10 > Mission Equipment > Arm EWS jammer).
+# The menu layout is from the user's screenshots of a C-130J on BSC Syria.  Keys from EWS Jammer down:
+BSC_JAMMER_KEYS = {
+	'power': {'low': (2, 2, 1), 'norm': (2, 2, 2), 'high': (2, 2, 3)}, # PRIORITIES > POWER
+	'targets': {'2': (2, 4, 1), '4': (2, 4, 2), '6': (2, 4, 3), '9': (2, 4, 4), '12': (2, 4, 5)}, # PRIORITIES > MAX TARGETS
+	'direction': {'auto': (2, 5, 1), 'forward': (2, 5, 2), 'left': (2, 5, 3), 'right': (2, 5, 4), 'aft': (2, 5, 5)}, # PRIORITIES > DIRECTION BIAS
+	'action': {'on': (1, 1), 'off': (1, 2)}, # JMRS > XMIT, OFF
+}
+
+
+def BscJammer(config, vars, helper, *args, **kwargs):
+	seq = []
+	dt = 0.3
+
+	pushSeqCmd = helper.makePushSeqCmd(seq)
+
+	action = vars.get('action')
+	ewsKey = int(vars.get('ewsKey') or 6)
+	pushSeqCmd(0, '', '', 'Running BSC Jammer sequence')
+
+	done = []
+	# OFF goes first so it is quick; ON goes last, once the settings are in.
+	for setting in (('action', 'power', 'targets', 'direction') if action == 'off' else ('power', 'targets', 'direction', 'action')):
+		choice = vars.get(setting) or 'leave'
+		keys = BSC_JAMMER_KEYS[setting].get(choice)
+		if keys is None:
+			continue
+		# The menu closes after every item picked, so it is opened again for each one.  F12 first closes a menu left open, which the toggle would otherwise close instead of open.
+		pushSeqCmd(dt, 'scriptSimCommand', 'ICommandMenuItem12') # F12 Exit
+		pushSeqCmd(dt, 'scriptSimCommand', 'iCommandToggleCommandMenu', f'BSC jammer {setting} {choice.upper()} ... open radio menu') # Communication menu, the \\ key
+		for key in (10, ewsKey, *keys):
+			pushSeqCmd(dt, 'scriptSimCommand', f'ICommandMenuItem{key}')
+		done.append({'action': f'jammer {choice}', 'power': f'power {choice}', 'targets': f'{choice} targets', 'direction': f'direction {choice}'}[setting])
+
+	pushSeqCmd(dt, 'scriptSpeech', f'{", ".join(done).capitalize()} selected. Check jammer status.' if done else 'Nothing to change. Pick a jammer setting first.')
 
 	return seq

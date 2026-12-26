@@ -137,6 +137,142 @@ def getScriptData():
 		],
 	}
 
+# Fork addition (user, 2026-12-17): the Modern F-15E (datalink) mod adds an AVNCS / RECCE panel on the right console.  It is installed when its cockpit files are in Saved Games.
+def modernF15ePanel():
+	try:
+		import glob, os
+		return len(glob.glob(os.path.join(os.path.expanduser('~'), 'Saved Games', 'DCS*', 'WDL_Cockpit', 'AVNCS', 'clickabledata.lua'))) > 0
+	except Exception:
+		return False
+
+# With the mod: HMD knob ... maximum brightness, RECCE switch ... ON (or both off for the shutdown).  Without the mod nothing is sent.
+def pushModernF15ePanel(pushSeqCmd, dt, on=True):
+	if modernF15ePanel():
+		# The knob only follows the mod's own key commands (HOTAS device, 3973 down / 3974 up, one 5% step each); the panel command 3001 sent directly did nothing (seen 2026-12-18).
+		# 25 steps did not always reach the stop, so 32 are sent (25% more), 0.033 s apart instead of 0.05 (50% faster) (user, 2026-12-22).
+		for _ in range(32):
+			pushSeqCmd(0.033, 'MODERN_F15E.HMD_BRT_INC' if on else 'MODERN_F15E.HMD_BRT_DEC', 1.0)
+		pushSeqCmd(dt, 'MODERN_F15E.RECCE', 1.0 if on else 0.0) # 0 = OFF, 1 = ON
+
+# Fork addition (user, 2026-12-18): ARMT > A/A page, push button 2 pressed until its label reads SHOW.  Done on the front right MPD, which must be on its MENU 1 page, and left there.
+# The label is read from DCS before each press (custom.MPD_FRIGHT_ELEMENT_IDS, config/customControls/F-15ESE.json), so it ends on SHOW whatever it started on.
+# If the label can't be read nothing is pressed blind.  A generator: use yield from.
+def mpdButtonLabel(helper, button):
+	"""The text beside a front right MPD push button (e.g. 'PB02'), upper case with no spaces or line breaks; None if the page shows no label there or couldn't be read."""
+	dump = helper.read('custom.MPD_FRIGHT_ELEMENT_IDS', default='')
+	try:
+		# What DCS gave for the last read, kept so a wrong result can be looked into afterwards.
+		import os, time
+		with open(os.path.join(os.path.expanduser('~'), 'Saved Games', 'DCS', 'Logs', 'DCSAutoMate-F-15E-mpd-read.txt'), 'a', encoding='utf-8') as log:
+			log.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {button} {dump!r}\n')
+	except Exception:
+		pass
+	for chunk in (dump if isinstance(dump, str) else '').split(';'):
+		ordinal, separator, rest = chunk.partition('=')
+		name, bar, value = rest.partition('|')
+		if separator and bar and button in name.upper(): # the A/A page calls it PACS_PB02_LABEL
+			return ''.join(value.upper().split())
+	return None
+
+# PB2 on the A/A page steps SAUT UNK > SMED > SSML > SLRG > SHOH and round again (seen 2026-12-18); a fresh jet has SAUT UNK.
+# PB2 is the AIM-120 target size (manual 10.4).  SHOH is the user's choice (2026-12-18): better results against targets jamming the radar and missiles.  Keep it.
+# Cold Start and Hot Start no longer run this step (user, 2026-12-25); only SetAirToAirShow does.
+AA_PB2_ORDER = ('SAUT', 'SMED', 'SSML', 'SLRG', 'SHO')
+
+def aim120Count(helper):
+	"""How many AIM-120s DCS says are on the aircraft; None if the loadout couldn't be read.  Call in a live script, after a yield.
+
+	LoGetPayloadInfo gives each station's weapon type as four numbers: 4, 4, 7 is an air to air missile, and the last is 24 for the AIM-120B and 106 for the AIM-120C (the B seen on the jet 2026-12-18).
+	Mod missiles with other numbers are caught by '120' in the station's CLSID.
+	"""
+	payload = helper.read('telemetry/LoGetPayloadInfo', default=None)
+	if not isinstance(payload, dict):
+		payload = helper.read('telemetry/LoGetPayloadInfo', default=None) # DCS now and then misses a telemetry query, so ask twice.
+	stations = payload.get('Stations') if isinstance(payload, dict) else None
+	if not isinstance(stations, (list, dict)):
+		return None
+	total = 0
+	for station in (stations.values() if isinstance(stations, dict) else stations):
+		if not isinstance(station, dict):
+			continue
+		weapon = station.get('weapon') if isinstance(station.get('weapon'), dict) else {}
+		missile = (weapon.get('level1'), weapon.get('level2'), weapon.get('level3')) == (4, 4, 7)
+		if missile and (weapon.get('level4') in (24, 106) or '120' in str(station.get('CLSID', ''))):
+			try:
+				total += int(station.get('count') or 0)
+			except (TypeError, ValueError):
+				pass
+	return total
+
+def pushAirToAirShow(pushSeqCmd, helper, dt):
+	def press(msg=''):
+		pushSeqCmd(dt, 'MPD_FRIGHT.Button_02', 1, msg)
+		pushSeqCmd(dt, 'MPD_FRIGHT.Button_02', 0)
+
+	def stepsToShow(label):
+		for index, start in enumerate(AA_PB2_ORDER):
+			if label and label.startswith(start):
+				return len(AA_PB2_ORDER) - 1 - index
+		return None
+
+	# AIM-120s aboard?  Without them the A/A page has no PB2 option, so the page isn't opened at all (user, 2026-12-18).
+	pushSeqCmd(0, '', '', 'Checking the loadout for AIM-120s')
+	yield # Run everything queued so far, then ask DCS what is loaded.
+	loaded = aim120Count(helper)
+	if loaded == 0:
+		pushSeqCmd(0, '', '', 'No AIM-120s loaded, A/A SHOW skipped')
+		return
+	pushSeqCmd(0, '', '', 'Loadout could not be read, checking the A/A page instead' if loaded is None else f'{loaded} AIM-120 loaded')
+
+	press('Right MPD ... ARMT')
+	press('Right MPD ... A/A')
+	pushSeqCmd(max(dt, 1.0), '', '', 'Reading A/A push button 2') # Give the page time to draw.
+	yield # Run everything queued so far, then read the label.
+	first = mpdButtonLabel(helper, 'PB02')
+	steps = stepsToShow(first)
+	if steps is None:
+		# No option beside PB2: the page only offers it with AIM-120s loaded (user, 2026-12-18).  Nothing is pressed blind.
+		pushSeqCmd(0, '', '', f'A/A push button 2 has no SHOW option (label read: {first}), left alone')
+		steps = 0
+		first = first or 'nothing'
+	for _ in range(steps):
+		press(f'A/A push button 2 read {first}, pressing for SHOW')
+	if steps:
+		pushSeqCmd(max(dt, 1.0), '', '', 'Checking A/A push button 2')
+		yield
+		after = mpdButtonLabel(helper, 'PB02')
+		pushSeqCmd(0, '', '', f'A/A push button 2 now reads {after}')
+		if after is not None and 'SHO' not in after and after != first:
+			pushSeqCmd(dt, 'scriptSpeech', "Air to air push button 2 did not reach show.  Set it by hand.")
+	else:
+		pushSeqCmd(0, '', '', f'A/A push button 2 reads {first}, no presses needed')
+	# Back to MENU 1.  MENU on the A/A page only goes back to the ARMT page (seen 2026-12-18), so press PB11 until the menu's PROG label is there.
+	for pressed in range(1, 4):
+		pushSeqCmd(dt, 'MPD_FRIGHT.Button_11', 1)
+		pushSeqCmd(dt, 'MPD_FRIGHT.Button_11', 0)
+		pushSeqCmd(max(dt, 0.5), '', '', 'Reading the right MPD')
+		yield
+		if mpdButtonLabel(helper, 'PB06') == 'PROG' and mpdButtonLabel(helper, 'PB01') == 'ADI':
+			break
+		if pressed == 2 and mpdButtonLabel(helper, 'PB11') is None:
+			break # the display can't be read at all: two presses is the way back from the A/A page
+
+
+# Fork addition: the A/A SHOW step on its own, from whatever page the right MPD is on.
+def SetAirToAirShow(config, vars, helper, *args, **kwargs):
+	seq = []
+	dt = 0.3
+
+	pushSeqCmd = helper.makePushSeqCmd(seq)
+
+	# Power switch ON returns the right MPD to MENU 1 from anywhere.
+	pushSeqCmd(dt, 'MPD_FRIGHT.Switch_Power', 0) # 0 = ON, 1 = middle, 2 = OFF
+	pushSeqCmd(dt, 'MPD_FRIGHT.Switch_Power', 1)
+	yield from pushAirToAirShow(pushSeqCmd, helper, dt)
+
+	return seq
+
+
 def getInfo():
 	return ''
 
@@ -395,9 +531,7 @@ def ColdStart(config, vars, helper, *args, **kwargs):
 	# Fuel totalizer ... EXT WNG
 	pushSeqCmd(dt, 'FLINST.fuelqty_totalizer', 3) # 0 = FEED, 1 = INTL WNG, 2 = TANK 1, 3 = EXT WNG, 4 = EXT CTR, 5 = CONF TANK, not sure if BIT is selectable??
 
-	# BINGO fuel ... As desired (4000 lbs is a good default??) (right lower instrument panel, knob on fuel gauge)
-	for i in range(40):
-		pushSeqCmd(dt / 5, 'FLINST.cmd_3385', 0.1) # Same 40 knob steps, sent 5x faster (fork change)
+	# BINGO fuel knob is left where the pilot has it (fork change, user 2026-12-22).
 
 	# Add UFC DATA to HUD
 	# Return to MENU 1 screen from anywhere with DATA, MENU.  Go to DATA 1 screen from anywhere with MENU, DATA.
@@ -634,6 +768,8 @@ def ColdStart(config, vars, helper, *args, **kwargs):
 	pushSeqCmd(dt, 'DEEC.vmax_cover', 1) # Guard ... open
 	pushSeqCmd(dt, 'DEEC.vmax_sw', 1) # VMAX ... ON
 
+	pushModernF15ePanel(pushSeqCmd, dt)
+
 	pushSeqCmd(dt, 'scriptSpeech', "Manual steps remaining: Set up armament page.  Set laser code.  Set lights.  Tune radios.")
 
 	return seq
@@ -651,7 +787,7 @@ def ColdStart(config, vars, helper, *args, **kwargs):
 ###############################################################################
 def HotStart(config, vars, helper, *args, **kwargs):
 	seq = []
-	dt = 0.3
+	dt = 0.225 # Fork change (user, 2026-12-17): 25% shorter than the original 0.3 s between commands
 
 	pushSeqCmd = helper.makePushSeqCmd(seq)
 
@@ -768,9 +904,7 @@ def HotStart(config, vars, helper, *args, **kwargs):
 	# Fuel totalizer ... EXT WNG
 	pushSeqCmd(dt, 'FLINST.fuelqty_totalizer', 3) # 0 = FEED, 1 = INTL WNG, 2 = TANK 1, 3 = EXT WNG, 4 = EXT CTR, 5 = CONF TANK??
 
-	# BINGO fuel ... As desired (4000 lbs is a good default??) (right lower instrument panel, knob on fuel gauge)
-	for i in range(40):
-		pushSeqCmd(dt / 5, 'FLINST.cmd_3385', 0.04884) # Same 40 knob steps, sent 5x faster (fork change)
+	# BINGO fuel knob is left where the pilot has it (fork change, user 2026-12-22).
 
 	# Add UFC DATA to HUD
 	# Return to MENU 1 screen from anywhere with DATA, MENU.  Go to DATA 1 screen from anywhere with MENU, DATA.
@@ -919,6 +1053,8 @@ def HotStart(config, vars, helper, *args, **kwargs):
 	pushSeqCmd(dt, 'TEWS.rwr_ics_mode_sw', 1) # 0 = TRNG, 1 = COMBAT
 	# ICS operational mode switch ... AUTO
 	pushSeqCmd(dt, 'EWS_JMR.ics_mode_sw', 1) # 0 = STBY, 1 = AUTO, 2 = MAN
+	# CMD MODE knob ... AUTO (user, 2026-12-17), as the cold start sets it
+	pushSeqCmd(dt, 'EWS_CMD.cmd_mode_knob', 4) # 0 = OFF, 1 = STBY, 2 = MAN ONLY, 3 = SEMIAUTO, 4 = AUTO
 	# MIC switch ... ON
 	pushSeqCmd(dt, 'ICS.cmd_3427', 1)
 
@@ -955,6 +1091,8 @@ def HotStart(config, vars, helper, *args, **kwargs):
 		'B13', # TEWS
 	])
 	# END SET UP BACK SEAT
+
+	pushModernF15ePanel(pushSeqCmd, dt)
 
 	pushSeqCmd(dt, 'scriptSpeech', "Manual steps remaining: Set up armament page.  Set laser code.  Set lights.  Tune radios.")
 
@@ -1264,6 +1402,8 @@ def AirStart(config, vars, helper, *args, **kwargs):
 	])
 	# END SET UP BACK SEAT
 
+	pushModernF15ePanel(pushSeqCmd, dt)
+
 	return seq
 
 
@@ -1277,6 +1417,187 @@ def AirStart(config, vars, helper, *args, **kwargs):
 ###############################################################################
 ###############################################################################
 ###############################################################################
+# Fork addition (user, 2026-12-18): where each switch and knob sat in a freshly spawned cold F-15E (the whole recording is config/F-15E-cold-cockpit-snapshot.json).
+# Shutdown puts them back as its last step, so the cockpit ends the way a cold jet starts.  Switch values are position indexes.  Knob values are 0..1 of the knob's travel: the light knobs that stop at 0.75 sit at 0.33 cold, which is 0.44 of their travel (sending 0.33 left them at 0.25, 2026-12-18).
+# Left out on purpose: emergency, jettison, fire, nuclear and ejection controls, canopy, gear, hook, parking brake, seats, trim, engine masters, push buttons and keys, the display rocker switches, laser code and radio presets.
+F15E_COLD_POSITIONS = {
+	'AFSS': {
+		'fuel_AIR_sw': 0, # A/R Slipway
+		'fuel_ext_trfr_sw': 0, # External Fuel Transfer
+		'fueltrnfr_cft_sw': 1, # Fuel Control: Conformal Tanks
+		'fueltrnfr_ctr_sw': 1, # Fuel Control: Centerline Tank
+		'fueltrnfr_wing_sw': 1, # Fuel Control: Wing Tanks
+	},
+	'AN_APG70': {
+		'nctr_sw': 0, # NCTR AUTO EID Enable Switch
+		'rdr_power_sw': 0, # Radar Mode Selector
+	},
+	'CARA': {
+		'rdr_alt_sw': 0, # Radar Altitude Switch
+	},
+	'DEEC': {
+		'left_eng_ctrl_sw': 0, # Left Engine Control Switch
+		'left_eng_master_cover': 0, # Left Engine Master Switch Cover
+		'left_inlet_sw': 1, # Left Inlet Ramp Switch
+		'right_eng_ctrl_sw': 0, # Right Engine Control Switch
+		'right_eng_master_cover': 0, # Right Engine Master Switch Cover
+		'right_inlet_sw': 1, # Right Inlet Ramp Switch
+		'vmax_cover': 0, # VMAX Switch cover
+		'vmax_sw': 0, # VMAX Switch
+	},
+	'ECS': {
+		'airco_auto_man_off_sw': 0, # Air Conditiong Auto/Manual/Off
+		'airco_eng_knob': 2, # Air Conditioning Source
+		'airco_max_norm_min_sw': 1, # Air Conditiong Max/Norm/Min
+		'anti_fog_sw': 1, # Anti-Fog
+		'cmd_3572': 0, # Oxygen 100%/Normal Switch
+		'cmd_3573': 0, # Oxygen Supply/Mode Control Switch
+		'eng_heat_sw': 1, # Engine Heat Switch
+		'oxy_100_norm_sw': 0, # Oxygen 100%/Normal Switch
+		'oxy_pbg_on_off_sw': 0, # Oxygen Supply/Mode Control Switch
+		'pitot_heat_sw': 0, # Pitot Heat Switch
+		'windshield_anti_ice_sw': 0, # Windshield Anti-ice Switch
+	},
+	'EPSS': {
+		'generator_left_sw': 0, # Left Generator
+		'generator_right_sw': 0, # Right Generator
+		'gnd_pwr_1_sw': 1, # Ground Power 1 Switch
+		'gnd_pwr_2_sw': 0, # Ground Power 2 Switch
+		'gnd_pwr_3_sw': 0, # Ground Power 3 Switch
+		'gnd_pwr_4_sw': 0, # Ground Power 4 Switch
+		'ground_power_sw': 0, # External Power Switch
+		'mpdp_A1U_sw': 1, # MPDP/A1U Switch
+		'pacs_sw': 1, # PACS Switch
+		'starter_gen_sw': 0, # Jet Starter
+	},
+	'EWS_CMD': {
+		'cmd_disp_sel_sw': 1, # CMD Dispenser Selection Switch FLARE/BOTH/CHAFF
+		'cmd_mode_knob': 0, # CMD Operational Mode OFF/STBY/MAN/SEMI/AUTO
+	},
+	'EWS_JMR': {
+		'ics_mode_sw': 0, # ICS Operational Mode Switch STBY/AUTO/MAN
+		'ics_power_sw': 0, # ICS ON/OFF Switch
+		'ics_set1_sw': 0, # ICS SET 1 MAN/AUTO Switch
+		'ics_set2_sw': 0, # ICS SET 2 MAN/AUTO Switch
+		'ics_set3_sw': 0, # ICS SET 3 MAN/AUTO Switch
+		'pods_mode_sw': 0, # ECM PODS Mode Switch XMIT/STBY
+	},
+	'EXTLT': {
+		'anticoll_lt_sw': 0, # Anti Collison Light Switch
+		'formation_lt_knob': 0, # Formation Lights Knob
+		'ldg_taxi_light_sw': 1, # Landing/Taxi Light Switch
+		'pos_lt_knob': 0, # Position Lights Knob
+		'vert_tail_lt_sw': 0, # Tail Flood Lights
+	},
+	'FLCTRL': {
+		'cmd_3459': 0, # Flaps Control Switch
+		'pitch_ratio_sw': 1, # Pitch Ratio switch
+		'roll_ratio_sw': 1, # Roll Ratio Switch
+	},
+	'FLINST': {
+		'cmd_3430': 0, # Cypher Text Switch
+		'cmd_3511': 0, # UHF Antenna Switch
+		'cmd_3512': 0, # VHF Antenna Switch
+		'ewws_cover': 0, # EWWS Enable Switch Cover
+		'ewws_sw': 0, # EWWS Enable Switch
+		'rc_crypto_sw': 1, # Crypto Switch
+		'rc_tone_sw': 0, # Tone Switch
+		'tone_sw': 0, # Tone Switch
+	},
+	'HUDCTRL': {
+		'HUD_MODE_Switch': 0, # HUD DAY/AUTO/NIGHT Mode Selector
+	},
+	'ICS': {
+		'cmd_3427': 0, # MIC Switch
+		'cmd_3509': 0, # MIC Switch
+	},
+	'IFF_TRN': {
+		'cypher_txt_sw': 0, # Cypher Text Switch
+		'iff_ant_sel_sw': 1, # IFF Antenna Select Switch
+		'master_sw': 1, # IFF Master Switch
+		'mode_sw': 1, # IFF Mode Switch
+		'rec_sw': 0, # IFF Reply Switch
+	},
+	'INS': {
+		'ins_knob': 0, # INS Knob
+	},
+	'INTLT': {
+		'compass_lt_sw': 0, # Compass Lights
+		'daynite_mode_sw': 1, # Day/Night Mode Selector
+		'rc_compass_lt_sw': 0, # Compass Lights
+		'rc_daynite_mode_sw': 1, # Displays Day/Night Mode Selector
+	},
+	'LGS': {
+		'anti_skid_sw': 2, # Anti Skid Switch
+	},
+	'NAVPOD': {
+		'nav_flir_sw': 0, # Nav FLIR Switch
+	},
+	'PACS': {
+		'Master_Arm_SW': 0, # Master Arm
+	},
+	'RDRCTRL_AA': {
+		'jtids_knob': 0, # JTIDS Knob
+	},
+	'TEWS': {
+		'ewss_power_sw': 0, # EWWS ON/OFF Switch
+		'ewss_tone_sw': 1, # EWWS TONE/DEFEAT Switch
+		'rwr_ics_mode_sw': 0, # RWR/ICS Mode Switch COMBAT/TRNG
+		'rwr_power_sw': 0, # RWR ON/OFF Switch
+	},
+	'TFR': {
+		'cmd_3456': 0, # TF Couple Switch
+		'tf_rdr_sw': 0, # Terrain Follow Radar Switch
+	},
+	'TGPCTRL': {
+		'tpod_laser_sw': 0, # TGP Laser Switch SAFE/ARM
+		'tpod_pwr_sw': 0, # TGP Power Switch OFF/STBY/ON
+	},
+}
+
+F15E_COLD_KNOBS = {
+	'ECS.airco_cold_hot_knob': 0.33, # Air Conditiong Cold/Hot
+	'HUDCTRL.HUD_BRT_Knob': 0, # HUD Brightness Control
+	'HUDCTRL.HUD_VIDEO_BRT_Knob': 0, # HUD Video Brightness Control
+	'HUDCTRL.HUD_VIDEO_CONT_Knob': 0, # HUD Contrast Control
+	'ICS.ics_vol': 0.75, # ICS Volume
+	'ICS.rc_ics_vol': 0.75, # ICS Volume
+	'ICS.rc_wpn_vol': 1, # WPN Voume
+	'ICS.wpn_vol': 1, # WPN Voume
+	'ILS.ils_vol': 0, # ILS Volume
+	'ILS.rc_ils_vol': 0, # ILS Volume
+	'INTLT.chart_lt_knob': 0, # Charts Spot Light
+	'INTLT.console_lt_knob': 0, # Console Lights
+	'INTLT.flood_lt_knob': 0, # Storm FLood Lights
+	'INTLT.inst_pnl_lt_knob': 0.44, # Instruments Panel Lights
+	'INTLT.rc_chart_lt_knob': 0, # Chart Panel Lights
+	'INTLT.rc_console_lt_knob': 0, # Console Lights
+	'INTLT.rc_flood_lt_knob': 0, # Storm FLood Lights
+	'INTLT.rc_inst_pnl_lt_knob': 0.44, # Instruments Panel Lights
+	'INTLT.rc_ufc_bcklt_br_knob': 0.44, # UFC Panel Backlights
+	'INTLT.ufc_bcklt_br_knob': 0.44, # Gauges/UFC Backlights
+	'NAVPOD.nav_flir_gain_knob': 0.5, # Nav FLIR Gain
+	'NAVPOD.nav_flir_gain_level': 0.7, # Nav FLIR Level
+	'TACAN.rc_tacan_vol': 0, # TACAN Volume
+	'TACAN.tacan_vol': 0, # TACAN Volume
+	'TEWS.caution_vol': 0.5, # Caution Volume
+	'TEWS.cmd_3601': 0.5, # Caution Volume
+	'TEWS.cmd_3602': 0.75, # Launch Volume
+	'TEWS.launch_vol': 0.75, # Launch Volume
+	'TGPCTRL.tpod_flir_gain_knob': 0.4, # TGP FLIR Gain
+	'TGPCTRL.tpod_flir_level_knob': 0.4, # TGP FLIR Level
+	'UFCCTRL_FRONT.UFC_BRT_CTRL': 0, # UFC LCD Brightness
+	'UFCCTRL_FRONT.UFC_VOL_R1': 0.1, # UHF Radio 1 Volume
+	'UFCCTRL_FRONT.UFC_VOL_R2': 0.1, # UHF Radio 2 Volume
+	'UFCCTRL_FRONT.UFC_VOL_R3': 0, # UHF Radio 3 Volume
+	'UFCCTRL_FRONT.UFC_VOL_R4': 0, # UHF Radio 4 Volume
+	'UFCCTRL_REAR.UFC_BRT_CTRL': 0, # UFC LCD Brightness
+	'UFCCTRL_REAR.UFC_VOL_R1': 0.1, # UHF Radio 1 Volume
+	'UFCCTRL_REAR.UFC_VOL_R2': 0.1, # UHF Radio 2 Volume
+	'UFCCTRL_REAR.UFC_VOL_R3': 0, # UHF Radio 3 Volume
+	'UFCCTRL_REAR.UFC_VOL_R4': 0, # UHF Radio 4 Volume
+}
+
 def Shutdown(config, vars, helper, *args, **kwargs):
 	seq = []
 	dt = 0.3
@@ -1442,6 +1763,20 @@ def Shutdown(config, vars, helper, *args, **kwargs):
 	# L and R INLET switches ... EMERG (left console forward outboard)
 	pushSeqCmd(dt, 'DEEC.left_inlet_sw', 1) # 0 = AUTO, 1 = EMERG
 	pushSeqCmd(dt, 'DEEC.right_inlet_sw', 1) # 0 = AUTO, 1 = EMERG
+
+	# Fork addition: every remaining switch and knob back to where a cold jet has it (F15E_COLD_POSITIONS, F15E_COLD_KNOBS).
+	pushSeqCmd(dt, 'scriptSpeech', 'Resetting the cockpit.')
+	for device, positions in F15E_COLD_POSITIONS.items():
+		for control, position in positions.items():
+			pushSeqCmd(0.03, f'{device}.{control}', position)
+	for control, value in F15E_COLD_KNOBS.items():
+		pushSeqCmd(0.03, control, value)
+	# FLYUP ENABLE switch ... back to its cold position (0 = ARMED) under its cover.  The starts set it to 1, and it was still there after the first shutdown test (2026-12-18).
+	pushSeqCmd(dt, 'TFR.flyup_cover', 1)
+	pushSeqCmd(dt, 'TFR.flyup_sw', 0)
+	pushSeqCmd(dt, 'TFR.flyup_cover', 0)
+
+	pushModernF15ePanel(pushSeqCmd, dt, on=False)
 
 	return seq
 

@@ -1,5 +1,53 @@
 {
 	"controls": {
+		"MODERN_F15E.HMD_BRIGHTNESS": {
+			"bindings": [
+				{
+					"name": "Modern F-15E mod: HMD power / brightness knob, 0..1",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3001,
+			"description": "Modern F-15E mod: HMD power / brightness knob, 0..1",
+			"deviceId": 90,
+			"type": "raw"
+		},
+		"MODERN_F15E.HMD_BRT_DEC": {
+			"bindings": [
+				{
+					"name": "Modern F-15E mod: HMD brightness knob one step down (its key command)",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3973,
+			"description": "Modern F-15E mod: HMD brightness knob one step down (its key command)",
+			"deviceId": 4,
+			"type": "raw"
+		},
+		"MODERN_F15E.HMD_BRT_INC": {
+			"bindings": [
+				{
+					"name": "Modern F-15E mod: HMD brightness knob one step up (its key command)",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3974,
+			"description": "Modern F-15E mod: HMD brightness knob one step up (its key command)",
+			"deviceId": 4,
+			"type": "raw"
+		},
+		"MODERN_F15E.RECCE": {
+			"bindings": [
+				{
+					"name": "Modern F-15E mod: RECCE switch, 0 = OFF, 1 = ON",
+					"valueDown": 1.0
+				}
+			],
+			"commandId": 3002,
+			"description": "Modern F-15E mod: RECCE switch, 0 = OFF, 1 = ON",
+			"deviceId": 90,
+			"type": "raw"
+		},
 		"AAWCTRL.cmd_3510": {
 			"bindings": [
 				{

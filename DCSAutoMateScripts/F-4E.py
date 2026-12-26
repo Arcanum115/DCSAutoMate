@@ -187,22 +187,10 @@ def pushModernAvionicsHud(pushSeqCmd, dt):
 			pushSeqCmd(dt, f'MODERN_F4E.{knob}', 1.0)
 
 
-# Fork addition: hand countermeasures dispensing to Jester (he only drops chaff and flares once this is set).  Used by both cold starts and the hot start (user, 2026-12-11).
-def pushJesterCountermeasures(pushSeqCmd, dt):
-	# Jester controls countermeasures dispensing.  There's no direct Jester command for this, so drive the wheel: Crew Contract (6) > Countermeasures Dispensing (4), a Manual/Jester selector.
-	# From a cold start the selector is on Manual, so one step clockwise (E) lands on Jester, then W selects it.
-	def jesterWheel(control, msg):
-		pushSeqCmd(dt, f'JESTER_WHEEL.{control}', 1)
-		pushSeqCmd(dt, f'JESTER_WHEEL.{control}', 0)
-		pushSeqCmd(1, '', '', msg)
-	pushSeqCmd(dt, 'scriptSpeech', 'Jester, take over countermeasures.')
-	jesterWheel('PILOT_JESTER_UI_ACTION', 'Open the Jester wheel (A)')
-	jesterWheel('PILOT_JESTER_OPTION_NAV_HOME', 'Wheel to the main menu, wherever it was left')
-	jesterWheel('PILOT_JESTER_OPTION_6', 'Crew Contract')
-	jesterWheel('PILOT_JESTER_OPTION_4', 'Countermeasures Dispensing')
-	jesterWheel('PILOT_JESTER_OPTION_RIGHT', 'Manual > Jester (E)')
-	# Selecting closes the wheel by itself (confirmed in-sim).  Don't hold A afterwards: on a closed wheel that opens it again.
-	jesterWheel('PILOT_JESTER_OPTION_CENTER', 'Select Jester (W)')
+# Fork addition: a spoken reminder in place of the Jester wheel step that handed him countermeasures dispensing (Crew Contract > Countermeasures Dispensing > Jester).
+# The user had that step removed on 2026-12-20 and sets up jamming and countermeasures by hand.  Used by both cold starts and the hot start.
+def pushCountermeasuresReminder(pushSeqCmd, dt):
+	pushSeqCmd(dt, 'scriptSpeech', 'Set up jamming and countermeasures as desired.')
 
 
 # Fork addition: combat setup shared by both cold starts, run once the INS is aligned and Jester is present (his commands need him).
@@ -244,13 +232,14 @@ def pushCombatSetup(pushSeqCmd, dt):
 	# Gun rate ... LOW (user, 2026-12-09).  The module's binding lists the switch as High, Low, and a cold aircraft has it at 0 (HIGH).
 	pushSeqCmd(dt, 'WEAPONS.WEAPONS_Gun_Rate', 1) # 0 = HIGH, 1 = LOW
 
-	# Jester: radar active, 25 NM wide scan, jammer transmitting, chaff and flares single.  Pressed like the alignment command (1, then 0 to reset); 1 s apart so he acknowledges each.
+	# Jester: radar active, 25 NM wide scan.  Pressed like the alignment command (1, then 0 to reset); 1 s apart so he acknowledges each.
+	# The jammer transmit and chaff / flare single commands that followed were removed on 2026-12-20: the user sets up jamming and countermeasures by hand.
 	pushSeqCmd(dt, 'scriptSpeech', 'Setting up Jester for combat.')
-	for jesterCommand in ['RADAR_OPERATION_ACTIVE', 'RADAR_RANGE_25_WIDE', 'SYSTEMS_JAMMER_TRANSMIT', 'SYSTEMS_CHAFF_MODE_SINGLE', 'SYSTEMS_FLARE_MODE_SINGLE']:
+	for jesterCommand in ['RADAR_OPERATION_ACTIVE', 'RADAR_RANGE_25_WIDE']:
 		pushSeqCmd(1, f'JESTER_WHEEL.JESTER_COMMAND_{jesterCommand}', 1)
 		pushSeqCmd(dt, f'JESTER_WHEEL.JESTER_COMMAND_{jesterCommand}', 0)
 
-	pushJesterCountermeasures(pushSeqCmd, dt)
+	pushCountermeasuresReminder(pushSeqCmd, dt)
 
 	# Sight reticle depression ... 40 mils.  Calibrated in-sim: the knob is linear at about 245 mils full scale, so 40 / 245 = 0.164.
 	pushSeqCmd(dt, 'HUD_AN_ASG_26.HUD_AdjustReticle', 0.164)
@@ -1199,7 +1188,7 @@ def HotStart(config, vars, helper, *args, **kwargs):
 	pushSeqCmd(dt, 'INTERIOR_LIGHTS.PILOT_COCKPIT_LIGHTS_INSTRUMENT_PANEL_BRIGHTNESS_KNOB', int16(0.25)) # Instrument panel lights ... 25%
 
 	# Jester drops chaff and flares himself, as after the cold starts.
-	pushJesterCountermeasures(pushSeqCmd, dt)
+	pushCountermeasuresReminder(pushSeqCmd, dt)
 
 	pushModernAvionicsHud(pushSeqCmd, dt)
 	pushExteriorLights(pushSeqCmd, dt)

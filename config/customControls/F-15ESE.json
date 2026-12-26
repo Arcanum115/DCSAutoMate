@@ -1,0 +1,15 @@
+{
+	"moduleName": "F-15ESE",
+	"controls": {
+		"custom.MPD_FRIGHT_ELEMENT_IDS": {
+			"description": "Front right MPD: every non-empty text element of the page shown, with its name, 'ordinal=name|value;'.  Read by the F-15E script to see what the push button labels say",
+			"customRead": {
+				"parser": "ordinalIdDump",
+				"indicationId": 7,
+				"first": 1,
+				"last": 200,
+				"maxLength": 8000
+			}
+		}
+	}
+}
